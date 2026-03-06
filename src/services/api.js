@@ -418,6 +418,15 @@ export const arRulesAPI = {
   byAgreement: (agreementId) =>
     apiRequest(`/api/v1/billing/ar-rules/by-agreement/${agreementId}/`),
 };
+export const leaseRulesAPI = {
+  get: (agreementId) =>
+    apiRequest(`/api/v1/billing/lease-rules/${agreementId}/rules/`),
+  update: (agreementId, payload) =>
+    apiRequest(`/api/v1/billing/lease-rules/${agreementId}/rules/`, {
+      method: "PATCH",
+      body: JSON.stringify(payload || {}),
+    }),
+};
 export const ageingBucketsAPI = {
   ...crud("/api/v1/billing/ageing-buckets/"),
   initializeDefaults: () =>
@@ -520,6 +529,8 @@ export const clauseUsagesAPI = {
     apiRequest(`/api/v1/clauses/usages/by-agreement/${agreementId}/`),
   byClause: (clauseId) =>
     apiRequest(`/api/v1/clauses/usages/by-clause/${clauseId}/`),
+  reorder: (items) =>
+    apiRequest("/api/v1/clauses/usages/reorder/", { method: "POST", body: JSON.stringify({ items }) }),
 };
 export const clauseStatsAPI = {
   summary: () => apiRequest("/api/v1/clauses/stats/summary/"),
@@ -547,6 +558,12 @@ const apiFormRequest = async (endpoint, method, formData) => {
 export const agreementsAPI = {
   ...crud("/api/v1/leases/agreements/"),
   terms: (id) => apiRequest(`/api/v1/leases/agreements/${id}/terms/`),
+  getClauseMappings: (id) => apiRequest(`/api/v1/leases/agreements/${id}/clause-mappings/`),
+  updateClauseMappings: (id, payload) =>
+    apiRequest(`/api/v1/leases/agreements/${id}/clause-mappings/`, {
+      method: "PATCH",
+      body: JSON.stringify(payload || { mappings: [] }),
+    }),
   pricingPreview: (id, payload) =>
     apiRequest(`/api/v1/leases/agreements/${id}/pricing-preview/`, {
       method: "POST",
@@ -652,8 +669,21 @@ export const leaseAmendmentsAPI = {
   byAgreement: (agreementId) => apiRequest(`/api/v1/leases/amendments/by-agreement/${agreementId}/`),
 };
 
+export const agreementApprovalsAPI = {
+  ...crud("/api/v1/leases/agreement-approvals/"),
+  byAgreement: (agreementId) =>
+    apiRequest(`/api/v1/leases/agreement-approvals/?agreement_id=${agreementId}`),
+  action: (id, payload) =>
+    apiRequest(`/api/v1/leases/agreement-approvals/${id}/action/`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+};
+
 export const amendmentApprovalsAPI = {
   ...crud("/api/v1/leases/amendment-approvals/"),
+  byAmendment: (amendmentId) =>
+    apiRequest(`/api/v1/leases/amendment-approvals/?amendment_id=${amendmentId}`),
   action: (id, payload) =>
     apiRequest(`/api/v1/leases/amendment-approvals/${id}/action/`, {
       method: "POST",
@@ -676,6 +706,8 @@ export const leaseLinkedDocumentsAPI = {
 
 export const documentApprovalsAPI = {
   ...crud("/api/v1/leases/document-approvals/"),
+  byDocument: (documentId) =>
+    apiRequest(`/api/v1/leases/document-approvals/?document_id=${documentId}`),
   action: (id, payload) =>
     apiRequest(`/api/v1/leases/document-approvals/${id}/action/`, {
       method: "POST",

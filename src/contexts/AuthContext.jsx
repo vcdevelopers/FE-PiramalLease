@@ -18,6 +18,7 @@ export function AuthProvider({ children }) {
   const [activeModulePermissions, setActiveModulePermissions] = useState({});
   const [loading, setLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [needsScopeSelection, setNeedsScopeSelection] = useState(false);
 
   useEffect(() => {
     checkAuth();
@@ -36,19 +37,19 @@ export function AuthProvider({ children }) {
       setUser(userData);
       setMemberships(membershipList);
 
-      // Set default active scope
-      let resolvedScopeId = me?.active_scope_id
-        ? String(me.active_scope_id)
-        : localStorage.getItem("activeScopeId");
+      // Restore last-used scope from localStorage
+      let resolvedScopeId = localStorage.getItem("activeScopeId") || null;
 
-      if (me?.active_scope_id) {
-        localStorage.setItem("activeScopeId", String(me.active_scope_id));
-      } else if (membershipList.length > 0 && !resolvedScopeId) {
-        const first = membershipList[0];
-        if (first?.scope_id) {
-          resolvedScopeId = String(first.scope_id);
-          setActiveScopeId(first.scope_id, first.scope_type, first.scope_name);
+      if (!resolvedScopeId && membershipList.length === 1) {
+        // Single membership — auto-enter, no choice needed
+        const only = membershipList[0];
+        if (only?.scope_id) {
+          resolvedScopeId = String(only.scope_id);
+          setActiveScopeId(only.scope_id, only.scope_type, only.scope_name);
         }
+      } else if (!resolvedScopeId && membershipList.length > 1) {
+        // Multiple memberships, no saved preference — user must pick
+        setNeedsScopeSelection(true);
       }
 
       // Derive module permissions for active scope
@@ -76,16 +77,24 @@ export function AuthProvider({ children }) {
     const mList = membershipData || [];
     setMemberships(mList);
 
-    let resolvedScopeId = activeScopeIdVal;
+    let resolvedScopeId = activeScopeIdVal
+      ? String(activeScopeIdVal)
+      : localStorage.getItem("activeScopeId") || null;
+
     if (activeScopeIdVal) {
       localStorage.setItem("activeScopeId", String(activeScopeIdVal));
-    } else if (mList.length > 0) {
-      const first = mList[0];
-      if (first?.scope_id) {
-        resolvedScopeId = String(first.scope_id);
-        setActiveScopeId(first.scope_id, first.scope_type, first.scope_name);
+    } else if (!resolvedScopeId && mList.length === 1) {
+      // Auto-enter when only one option
+      const only = mList[0];
+      if (only?.scope_id) {
+        resolvedScopeId = String(only.scope_id);
+        setActiveScopeId(only.scope_id, only.scope_type, only.scope_name);
       }
+    } else if (!resolvedScopeId && mList.length > 1) {
+      // Must pick — LoginPage will navigate to /select-scope
+      setNeedsScopeSelection(true);
     }
+
     setActiveModulePermissions(deriveModulePermissions(mList, resolvedScopeId));
     setIsAuthenticated(true);
   };
@@ -96,6 +105,8 @@ export function AuthProvider({ children }) {
     setActiveModulePermissions(deriveModulePermissions(memberships, scopeId));
   };
 
+  const clearNeedsScopeSelection = () => setNeedsScopeSelection(false);
+
   const logout = () => {
     authAPI.logout();
     setUser(null);
@@ -104,6 +115,7 @@ export function AuthProvider({ children }) {
     setHighestScopeLevel(null);
     setActiveModulePermissions({});
     setIsAuthenticated(false);
+    setNeedsScopeSelection(false);
   };
 
   const refreshScopes = async () => {
@@ -126,6 +138,8 @@ export function AuthProvider({ children }) {
         activeModulePermissions,
         isAuthenticated,
         loading,
+        needsScopeSelection,
+        clearNeedsScopeSelection,
         login,
         logout,
         checkAuth,

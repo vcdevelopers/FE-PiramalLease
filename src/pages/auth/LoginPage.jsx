@@ -21,8 +21,20 @@ export default function LoginPage() {
       const me = await authAPI.getMe();
       const userData = me?.user || { username };
       localStorage.setItem("user", JSON.stringify(userData));
-      login(userData, me?.memberships || null, me?.active_scope_id || null);
-      navigate(userData?.is_superuser ? "/admin" : "/", { replace: true });
+      const membershipList = me?.memberships || [];
+      const savedScope = localStorage.getItem("activeScopeId");
+
+      if (userData?.is_superuser) {
+        login(userData, membershipList, null);
+        navigate("/admin", { replace: true });
+      } else if (membershipList.length > 1 && !savedScope) {
+        // User belongs to multiple scopes and has no saved preference — let them pick
+        login(userData, membershipList, null);
+        navigate("/select-scope", { replace: true });
+      } else {
+        login(userData, membershipList, null);
+        navigate("/", { replace: true });
+      }
     } catch (err) {
       setError(err?.message || "Invalid username or password.");
     } finally {

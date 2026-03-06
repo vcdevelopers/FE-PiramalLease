@@ -1,15 +1,29 @@
 import { Outlet, NavLink, useLocation } from "react-router-dom";
-import { Settings, FileText, AlertCircle, Gift, Clock } from "lucide-react";
+import { Settings, FileText, AlertCircle, Gift, Clock, FileCheck } from "lucide-react";
 import { useState, useEffect } from "react";
 import { billingRulesAPI, creditRulesAPI, disputeRulesAPI } from "../../services/api";
 
 const NAV_ITEMS = [
+  {
+    key: "ar-settings",
+    to: "/billing/ar-settings",
+    label: "AR Settings",
+    icon: Settings,
+    match: (path) => path.startsWith("/billing/ar-settings"),
+  },
   {
     key: "rules",
     to: "/billing/rules",
     label: "Billing Rules",
     icon: FileText,
     match: (path) => path.startsWith("/billing/rules"),
+  },
+  {
+    key: "lease-rules",
+    to: "/billing/lease-rules",
+    label: "Lease Rules",
+    icon: FileCheck,
+    match: (path) => path.startsWith("/billing/lease-rules"),
   },
   {
     key: "credit-rules",
@@ -66,7 +80,7 @@ export default function BillingLayout() {
       <div className="flex items-baseline gap-2 mb-4">
         <h1 className="text-xl font-semibold text-gray-800">Billing Configuration</h1>
         <span className="text-sm text-gray-400">—</span>
-        <p className="text-sm text-gray-500">Configure billing rules, credit rules, dispute rules and ageing setup</p>
+        <p className="text-sm text-gray-500">Configure billing, lease, credit, dispute, site and ageing rules</p>
       </div>
 
       {/* Stats Widgets */}

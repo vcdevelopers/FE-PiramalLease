@@ -1,9 +1,9 @@
-import { AGREEMENT_TABS } from "./constants";
+import { AGREEMENT_VIEW_TABS } from "./constants";
 
-export default function AgreementTabsNav({ activeTab, onChange }) {
+export default function AgreementTabsNav({ activeTab, onChange, tabs = AGREEMENT_VIEW_TABS }) {
   return (
     <div className="flex gap-2 mb-4 border-b border-gray-200 overflow-x-auto">
-      {AGREEMENT_TABS.map((tab, index) => (
+      {tabs.map((tab, index) => (
         <button
           key={tab}
           type="button"
@@ -20,4 +20,3 @@ export default function AgreementTabsNav({ activeTab, onChange }) {
     </div>
   );
 }
-

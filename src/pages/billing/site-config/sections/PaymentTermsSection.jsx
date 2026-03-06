@@ -43,59 +43,6 @@ export default function PaymentTermsSection({ form, setForm, readOnly, errors })
           error={err.grace_period_days}
         />
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <Input
-          label="Early Payment Discount %"
-          type="number"
-          min={0}
-          max={100}
-          step={0.01}
-          value={form.early_payment_discount_percent ?? ""}
-          onChange={set("early_payment_discount_percent")}
-          readOnly={readOnly}
-          error={err.early_payment_discount_percent}
-        />
-        <Input
-          label="Early Discount Days"
-          type="number"
-          min={0}
-          value={form.early_payment_discount_days ?? ""}
-          onChange={set("early_payment_discount_days")}
-          readOnly={readOnly}
-        />
-      </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <Input
-          label="Late Fee %"
-          type="number"
-          min={0}
-          max={100}
-          step={0.01}
-          value={form.late_fee_percent ?? ""}
-          onChange={set("late_fee_percent")}
-          readOnly={readOnly}
-        />
-        <Input
-          label="Late Fee Flat Amount"
-          type="number"
-          min={0}
-          step={0.01}
-          value={form.late_fee_flat_amount ?? ""}
-          onChange={set("late_fee_flat_amount")}
-          placeholder="Optional"
-          readOnly={readOnly}
-        />
-      </div>
-      <Input
-        label="Interest Rate (annual %)"
-        type="number"
-        min={0}
-        max={100}
-        step={0.01}
-        value={form.interest_rate_annual ?? ""}
-        onChange={set("interest_rate_annual")}
-        readOnly={readOnly}
-      />
     </div>
   );
 }

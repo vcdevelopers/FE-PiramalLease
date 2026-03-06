@@ -2,6 +2,7 @@ import { Routes, Route, Navigate, useParams } from "react-router-dom";
 import { useAuth } from "./contexts/AuthContext";
 import MainLayout from "./components/layout/MainLayout";
 import LoginPage from "./pages/auth/LoginPage";
+import ScopeSelectPage from "./pages/auth/ScopeSelectPage";
 
 // Admin pages
 import AdminDashboard from "./pages/admin/AdminDashboard";
@@ -95,6 +96,9 @@ import SiteConfigEditPage from "./pages/billing/site-config/SiteConfigEditPage";
 import BillingRulesListWithCreateModal from "./pages/billing/rules/BillingRulesListWithCreateModal";
 import BillingRuleViewPage from "./pages/billing/rules/BillingRuleViewPage";
 import BillingRuleEditPage from "./pages/billing/rules/BillingRuleEditPage";
+import InvoicesListWithCreateModal from "./pages/billing/invoices/InvoicesListWithCreateModal";
+import BillingInvoiceViewPage from "./pages/billing/invoices/InvoiceViewPage";
+import BillingInvoiceEditPage from "./pages/billing/invoices/InvoiceEditPage";
 import InvoiceSchedulesListWithCreateModal from "./pages/billing/schedules/InvoiceSchedulesListWithCreateModal";
 import InvoiceScheduleEditPage from "./pages/billing/schedules/InvoiceScheduleEditPage";
 import InvoiceScheduleViewPage from "./pages/billing/schedules/InvoiceScheduleViewPage";
@@ -103,6 +107,7 @@ import PaymentViewPage from "./pages/billing/collections/PaymentViewPage";
 import CreditNotesListWithCreateModal from "./pages/billing/collections/CreditNotesListWithCreateModal";
 import CreditNoteViewPage from "./pages/billing/collections/CreditNoteViewPage";
 import AROverviewPage from "./pages/billing/ar-overview/AROverviewPage";
+import LeaseRulesPage from "./pages/billing/lease-rules/LeaseRulesPage";
 import DisputeRulesListWithCreateModal from "./pages/billing/dispute-rules/DisputeRulesListWithCreateModal";
 import DisputeRuleViewPage from "./pages/billing/dispute-rules/DisputeRuleViewPage";
 import DisputeRuleEditPage from "./pages/billing/dispute-rules/DisputeRuleEditPage";
@@ -117,10 +122,6 @@ import PendingActionsPage from "./pages/billing/pending-actions/PendingActionsPa
 import RentScheduleRevenueLayout from "./pages/rent-schedule-revenue/RentScheduleRevenueLayout";
 import RentSchedulesPage from "./pages/rent-schedule-revenue/RentSchedulesPage";
 import RentScheduleDetailPage from "./pages/rent-schedule-revenue/RentScheduleDetailPage";
-import InvoicePage from "./pages/rent-schedule-revenue/InvoicePage";
-import InvoiceCreatePage from "./pages/rent-schedule-revenue/InvoiceCreatePage";
-import InvoiceViewPage from "./pages/rent-schedule-revenue/InvoiceViewPage";
-import InvoiceEditPage from "./pages/rent-schedule-revenue/InvoiceEditPage";
 import ReceivablesPage from "./pages/rent-schedule-revenue/ReceivablesPage";
 import RevenueRecognitionPage from "./pages/rent-schedule-revenue/RevenueRecognitionPage";
 
@@ -133,12 +134,13 @@ function RentScheduleInvoiceRedirect({ edit }) {
 // Approvals pages
 import ApprovalsLayout from "./pages/approvals/ApprovalsLayout";
 import ApprovalRulesPage from "./pages/approvals/ApprovalRulesPage";
+import ApprovalsInboxPage from "./pages/approvals/ApprovalsInboxPage";
 
 // Dashboard
 import DashboardPage from "./pages/dashboard/DashboardPage";
 
 function ProtectedRoute({ children }) {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, needsScopeSelection } = useAuth();
 
   if (loading) {
     return (
@@ -149,6 +151,7 @@ function ProtectedRoute({ children }) {
   }
 
   if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (needsScopeSelection) return <Navigate to="/select-scope" replace />;
   return children;
 }
 
@@ -156,6 +159,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/select-scope" element={<ScopeSelectPage />} />
 
       <Route
         path="/"
@@ -251,6 +255,7 @@ export default function App() {
             <Route path="rules/create" element={<BillingRulesListWithCreateModal />} />
             <Route path="rules/:id" element={<BillingRuleViewPage />} />
             <Route path="rules/:id/edit" element={<BillingRuleEditPage />} />
+            <Route path="lease-rules" element={<LeaseRulesPage />} />
             <Route path="credit-rules" element={<CreditRulesListWithCreateModal />} />
             <Route path="credit-rules/create" element={<CreditRulesListWithCreateModal />} />
             <Route path="credit-rules/:id/edit" element={<CreditRuleEditPage />} />
@@ -261,13 +266,14 @@ export default function App() {
             <Route path="dispute-rules/:id" element={<DisputeRuleViewPage />} />
             <Route path="ageing" element={<AgeingSetupPage />} />
             <Route path="ageing/config" element={<AgeingSetupPage />} />
+            <Route path="ar-settings" element={<ARSettingsPage />} />
           </Route>
-          {/* Billing Collections: invoices, invoice schedules, ar overview, payments, credit notes, ar settings */}
+          {/* Billing Collections: invoices, invoice schedules, ar overview, payments, credit notes */}
           <Route element={<BillingCollectionsLayout />}>
-            <Route path="invoices" element={<InvoicePage />} />
-            <Route path="invoices/create" element={<InvoiceCreatePage />} />
-            <Route path="invoices/:id" element={<InvoiceViewPage />} />
-            <Route path="invoices/:id/edit" element={<InvoiceEditPage />} />
+            <Route path="invoices" element={<InvoicesListWithCreateModal />} />
+            <Route path="invoices/create" element={<InvoicesListWithCreateModal />} />
+            <Route path="invoices/:id" element={<BillingInvoiceViewPage />} />
+            <Route path="invoices/:id/edit" element={<BillingInvoiceEditPage />} />
             <Route path="schedules" element={<InvoiceSchedulesListWithCreateModal />} />
             <Route path="schedules/create" element={<InvoiceSchedulesListWithCreateModal />} />
             <Route path="schedules/:id/edit" element={<InvoiceScheduleEditPage />} />
@@ -279,7 +285,6 @@ export default function App() {
             <Route path="collections/credit-notes" element={<CreditNotesListWithCreateModal />} />
             <Route path="collections/credit-notes/create" element={<CreditNotesListWithCreateModal />} />
             <Route path="collections/credit-notes/:id" element={<CreditNoteViewPage />} />
-            <Route path="ar-settings" element={<ARSettingsPage />} />
             <Route path="pending-actions" element={<PendingActionsPage />} />
           </Route>
         </Route>
@@ -359,7 +364,8 @@ export default function App() {
 
         {/* Approval routes */}
         <Route path="approvals" element={<ApprovalsLayout />}>
-          <Route index element={<Navigate to="/approvals/rules" replace />} />
+          <Route index element={<Navigate to="/approvals/inbox" replace />} />
+          <Route path="inbox" element={<ApprovalsInboxPage />} />
           <Route path="rules" element={<ApprovalRulesPage />} />
         </Route>
 

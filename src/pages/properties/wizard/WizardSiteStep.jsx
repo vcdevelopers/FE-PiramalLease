@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import toast from "react-hot-toast";
 import {
   Building2, Hash, MapPin, Map, Navigation, Maximize2, LayoutGrid,
-  FileText, Info, Landmark, ArrowLeft,
+  FileText, Info, Landmark, ArrowLeft, IndianRupee,
 } from "lucide-react";
 import { sitesAPI } from "../../../services/api";
 import Button from "../../../components/ui/Button";
@@ -52,6 +52,7 @@ export default function WizardSiteStep({ onSelected, onNext }) {
     name: "", code: "", site_type: "COMMERCIAL",
     address_line1: "", city: "", state: "", country: "India", pincode: "",
     total_builtup_area_sqft: "", leasable_area_sqft: "",
+    base_rate_sqft: "", common_area_percent: "",
     ownership_type: "OWN", description: "",
   });
 
@@ -88,7 +89,7 @@ export default function WizardSiteStep({ onSelected, onNext }) {
     setSaving(true);
     try {
       const payload = { ...form };
-      ["total_builtup_area_sqft", "leasable_area_sqft"].forEach((k) => {
+      ["total_builtup_area_sqft", "leasable_area_sqft", "base_rate_sqft", "common_area_percent"].forEach((k) => {
         if (payload[k] === "") payload[k] = null;
       });
       const res = await sitesAPI.create(payload);
@@ -181,6 +182,8 @@ export default function WizardSiteStep({ onSelected, onNext }) {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <Input label="Total Built-up Area (sqft)" icon={Maximize2} type="number" step="0.01" value={form.total_builtup_area_sqft} onChange={set("total_builtup_area_sqft")} />
                 <Input label="Leasable Area (sqft)" icon={LayoutGrid} type="number" step="0.01" value={form.leasable_area_sqft} onChange={set("leasable_area_sqft")} />
+                <Input label="Base Rate (per sqft)" icon={IndianRupee} type="number" step="0.01" value={form.base_rate_sqft} onChange={set("base_rate_sqft")} />
+                <Input label="Common Area %" icon={Maximize2} type="number" step="0.01" value={form.common_area_percent} onChange={set("common_area_percent")} />
                 <div className="sm:col-span-2">
                   <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
                   <textarea

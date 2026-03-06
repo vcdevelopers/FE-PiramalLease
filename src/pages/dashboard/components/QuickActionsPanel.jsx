@@ -25,7 +25,7 @@ const ACTION_ROWS = [
     iconColor: "text-amber-600",
     badgeBg: "bg-amber-100",
     badgeColor: "text-amber-700",
-    path: "/billing/invoices?disputed=true",
+    path: "/billing/invoices?status=DISPUTED",
   },
   {
     key: "overdue_invoices",

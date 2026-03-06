@@ -1,10 +1,22 @@
-export const AGREEMENT_TABS = [
+export const AGREEMENT_VIEW_TABS = [
   "Tenant Setup",
   "Basic & Parties",
   "Property & Unit Allocation",
   "Financials",
-  "Legal / Clause Config",
-  "AR Rules",
+  "Clauses",
+  "Collections & Rules",
+  "Notes",
+  "Documents",
+  "Review + Actions",
+  "Approvals",
+];
+
+export const AGREEMENT_CREATE_TABS = [
+  "Tenant Setup",
+  "Basic & Parties",
+  "Property & Unit Allocation",
+  "Financials",
+  "Clauses",
   "Notes",
   "Documents",
   "Review + Actions",
@@ -47,6 +59,11 @@ export const CAM_BASIS_OPTIONS = [
   { value: "PERCENTAGE", label: "Percentage" },
 ];
 
+export const CAM_POLICY_SOURCE_OPTIONS = [
+  { value: "INHERIT_SITE", label: "Inherit Site CAM" },
+  { value: "OVERRIDE", label: "Lease Override" },
+];
+
 export const INVOICE_RULE_OPTIONS = [
   { value: "1ST_DAY_OF_MONTH", label: "1st Day of Month" },
   { value: "5TH_DAY_OF_MONTH", label: "5th Day of Month" },
@@ -85,6 +102,16 @@ export const toNumberOrNull = (value) => {
   if (value === "" || value === null || value === undefined) return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
+};
+
+export const hasLeaseCamOverride = (cam) => {
+  if (!cam) return false;
+  return [
+    cam.monthly_total,
+    cam.per_sqft_monthly,
+    cam.fixed_amount_monthly,
+    cam.percentage_value,
+  ].some((value) => value !== null && value !== undefined && value !== "");
 };
 
 export const calculateAnnualRentFromMonthly = (monthlyRent) => {
@@ -153,7 +180,6 @@ const daysInMonthUtc = (date) =>
   new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
 
 const minDate = (a, b) => (a.getTime() <= b.getTime() ? a : b);
-const maxDate = (a, b) => (a.getTime() >= b.getTime() ? a : b);
 
 const diffDaysInclusive = (start, end) =>
   Math.floor((end.getTime() - start.getTime()) / MS_PER_DAY) + 1;
@@ -398,3 +424,77 @@ export const deriveEscalationFormFromTemplate = (template) => {
 
 export const cleanObject = (obj) =>
   Object.fromEntries(Object.entries(obj).filter(([, value]) => value !== undefined));
+
+export const buildLeaseCamPayload = (form) => {
+  const base = {
+    allocation_basis: form.cam_allocation_basis || "PRO_RATA",
+    per_sqft_monthly: toNumberOrNull(form.cam_per_sqft_monthly),
+    fixed_amount_monthly: toNumberOrNull(form.cam_fixed_amount_monthly),
+    percentage_value: toNumberOrNull(form.cam_percentage_value),
+    monthly_total: toNumberOrNull(form.cam_monthly_total),
+  };
+  if (form.cam_policy_source === "OVERRIDE") {
+    return base;
+  }
+  return {
+    ...base,
+    per_sqft_monthly: null,
+    fixed_amount_monthly: null,
+    percentage_value: null,
+    monthly_total: null,
+  };
+};
+
+export const calculateLeaseCamOverridePreview = ({
+  camPolicySource,
+  camAllocationBasis,
+  camPerSqftMonthly,
+  camFixedAmountMonthly,
+  camPercentageValue,
+  camMonthlyTotal,
+  totalAllocatedAreaSqft,
+  effectiveBaseRentMonthly,
+}) => {
+  if (camPolicySource !== "OVERRIDE") {
+    return null;
+  }
+
+  const monthlyTotal = toNumberOrNull(camMonthlyTotal);
+  if (monthlyTotal !== null) {
+    return {
+      amount: Number(monthlyTotal.toFixed(2)),
+      formula: "Manual monthly total override",
+    };
+  }
+
+  if (camAllocationBasis === "PRO_RATA") {
+    const rate = toNumberOrNull(camPerSqftMonthly);
+    const area = toNumberOrNull(totalAllocatedAreaSqft);
+    if (rate === null || area === null) return null;
+    return {
+      amount: Number((rate * area).toFixed(2)),
+      formula: `${rate} x ${area} sqft`,
+    };
+  }
+
+  if (camAllocationBasis === "FIXED") {
+    const fixed = toNumberOrNull(camFixedAmountMonthly);
+    if (fixed === null) return null;
+    return {
+      amount: Number(fixed.toFixed(2)),
+      formula: "Fixed monthly amount",
+    };
+  }
+
+  if (camAllocationBasis === "PERCENTAGE") {
+    const percent = toNumberOrNull(camPercentageValue);
+    const baseRent = toNumberOrNull(effectiveBaseRentMonthly);
+    if (percent === null || baseRent === null) return null;
+    return {
+      amount: Number(((baseRent * percent) / 100).toFixed(2)),
+      formula: `${percent}% of base rent`,
+    };
+  }
+
+  return null;
+};

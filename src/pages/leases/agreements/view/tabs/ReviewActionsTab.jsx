@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { CheckCircle2, Circle, Clock, XCircle, ChevronRight, FileText, Eye, Download, X, File } from "lucide-react";
+import { CheckCircle2, Circle, Clock, XCircle, ChevronRight, FileText, Eye, Download, X, File, RefreshCw } from "lucide-react";
 import toast from "react-hot-toast";
 import Card from "../../../../../components/ui/Card";
 import Button from "../../../../../components/ui/Button";
 import Badge from "../../../../../components/ui/Badge";
 import { statusColor } from "../constants";
-import { agreementsAPI } from "../../../../../services/api";
+import { agreementsAPI, leaseAmendmentsAPI } from "../../../../../services/api";
 
 const LIFECYCLE_STEPS = [
   { key: "DRAFT", label: "Draft", description: "Being prepared" },
@@ -257,6 +257,101 @@ function SectionPdfItem({ section, agreementId, sectionIndex }) {
   );
 }
 
+function RenewModal({ isOpen, onClose, onRenewed, agreementId, currentExpiry }) {
+  const [form, setForm] = useState({ expiry_date: "", initial_term_months: "" });
+  const [loading, setLoading] = useState(false);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!form.expiry_date) {
+      toast.error("New expiry date is required");
+      return;
+    }
+    setLoading(true);
+    try {
+      await leaseAmendmentsAPI.create({
+        agreement: parseInt(agreementId, 10),
+        amendment_type: "RENEWAL",
+        title: "Lease Renewal",
+        effective_date: form.expiry_date,
+        amendment_data: {
+          expiry_date: form.expiry_date,
+          ...(form.initial_term_months ? { initial_term_months: parseInt(form.initial_term_months, 10) } : {}),
+        },
+      });
+      toast.success("Renewal amendment created — go to Amendments tab to execute");
+      onRenewed();
+      onClose();
+    } catch (err) {
+      toast.error(err.message || "Failed to create renewal");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-md mx-4">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+          <div className="flex items-center gap-2">
+            <RefreshCw className="w-5 h-5 text-emerald-600" />
+            <h3 className="text-lg font-semibold text-gray-900">Renew Lease</h3>
+          </div>
+          <button onClick={onClose} className="p-1 rounded hover:bg-gray-100">
+            <X className="w-5 h-5 text-gray-500" />
+          </button>
+        </div>
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {currentExpiry && (
+            <p className="text-sm text-gray-500">
+              Current expiry: <span className="font-medium text-gray-800">{currentExpiry}</span>
+            </p>
+          )}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              New Expiry Date <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="date"
+              value={form.expiry_date}
+              onChange={(e) => setForm((p) => ({ ...p, expiry_date: e.target.value }))}
+              min={currentExpiry || undefined}
+              required
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              New Term (months) <span className="text-gray-400 font-normal">— optional</span>
+            </label>
+            <input
+              type="number"
+              value={form.initial_term_months}
+              onChange={(e) => setForm((p) => ({ ...p, initial_term_months: e.target.value }))}
+              min="1"
+              placeholder="e.g. 36"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+          <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            This creates a Renewal amendment. The amendment must be approved and executed to update the agreement.
+          </p>
+          <div className="flex justify-end gap-3 pt-2">
+            <Button type="button" variant="secondary" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={loading}>
+              Create Renewal
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export default function ReviewActionsTab({
   data,
   updatingStatus,
@@ -269,6 +364,7 @@ export default function ReviewActionsTab({
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [fullPreviewHtml, setFullPreviewHtml] = useState(null);
   const [showFullPreview, setShowFullPreview] = useState(false);
+  const [showRenewModal, setShowRenewModal] = useState(false);
 
   // Get sections from structure if available
   const sections = data?.structure?.sections || [];
@@ -414,15 +510,28 @@ export default function ReviewActionsTab({
             </Button>
           )}
           {data.status === "ACTIVE" && (
-            <Button variant="danger" loading={updatingStatus} onClick={onTerminate}>
-              Terminate
-            </Button>
+            <>
+              <Button icon={RefreshCw} onClick={() => setShowRenewModal(true)}>
+                Renew Lease
+              </Button>
+              <Button variant="danger" loading={updatingStatus} onClick={onTerminate}>
+                Terminate
+              </Button>
+            </>
           )}
           <Button variant="secondary" onClick={onRefresh}>
             Refresh
           </Button>
         </div>
       </Card>
+
+      <RenewModal
+        isOpen={showRenewModal}
+        onClose={() => setShowRenewModal(false)}
+        onRenewed={onRefresh}
+        agreementId={data.id}
+        currentExpiry={data.term_dates?.expiry_date || null}
+      />
 
       <PdfPreviewModal
         isOpen={showFullPreview}

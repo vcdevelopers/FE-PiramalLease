@@ -20,6 +20,8 @@ import {
 import {
   BILLING_FREQ_OPTIONS,
   CAM_BASIS_OPTIONS,
+  CAM_POLICY_SOURCE_OPTIONS,
+  calculateLeaseCamOverridePreview,
   calculateAnnualRentFromMonthly,
   ESCALATION_TYPE_OPTIONS,
   INVOICE_RULE_OPTIONS,
@@ -67,6 +69,7 @@ export default function FinancialsTab({
   form,
   setForm,
   templateOptions,
+  onTemplateChange,
   effectiveBaseRentMonthly = null,
   totalAllocatedAreaSqft = null,
   bufferSummary = null,
@@ -78,6 +81,17 @@ export default function FinancialsTab({
   const displayedBaseRentMonthly = effectiveBaseRentMonthly ?? form.base_rent_monthly ?? "";
   const annualRent = calculateAnnualRentFromMonthly(displayedBaseRentMonthly);
   const isTemplateDrivenEscalation = !!form.escalation_template;
+  const isCamOverride = form.cam_policy_source === "OVERRIDE";
+  const camOverridePreview = calculateLeaseCamOverridePreview({
+    camPolicySource: form.cam_policy_source,
+    camAllocationBasis: form.cam_allocation_basis,
+    camPerSqftMonthly: form.cam_per_sqft_monthly,
+    camFixedAmountMonthly: form.cam_fixed_amount_monthly,
+    camPercentageValue: form.cam_percentage_value,
+    camMonthlyTotal: form.cam_monthly_total,
+    totalAllocatedAreaSqft,
+    effectiveBaseRentMonthly: displayedBaseRentMonthly,
+  });
   const [showTermSummary, setShowTermSummary] = useState(false);
 
   const bs = bufferSummary;
@@ -417,23 +431,38 @@ export default function FinancialsTab({
           <TrendingUp className="w-4 h-4 text-emerald-600" />
           <h4 className="text-sm font-semibold text-gray-700">Escalation</h4>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Select label="Template" value={form.escalation_template} onChange={set("escalation_template")} options={templateOptions} />
-          <Select label="Escalation Type" value={form.escalation_type} onChange={set("escalation_type")} options={ESCALATION_TYPE_OPTIONS} disabled={isTemplateDrivenEscalation} />
-          <Input label="Escalation Value" type="number" step="0.01" value={form.escalation_value} onChange={set("escalation_value")} readOnly={isTemplateDrivenEscalation} />
-          <Input label="Frequency (Months)" type="number" value={form.escalation_frequency_months} onChange={set("escalation_frequency_months")} readOnly={isTemplateDrivenEscalation} />
-          <Input label="First Escalation (Months)" type="number" value={form.first_escalation_months} onChange={set("first_escalation_months")} readOnly={isTemplateDrivenEscalation} />
-        </div>
         {isTemplateDrivenEscalation && (
-          <p className="text-xs text-gray-500 mt-2">Escalation values are auto-filled from the selected template.</p>
+          <div className="mb-4 flex items-center justify-between rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2">
+            <p className="text-xs text-emerald-700">
+              Template linked:{" "}
+              <span className="font-semibold">
+                {templateOptions.find((t) => t.value === form.escalation_template)?.label || `#${form.escalation_template}`}
+              </span>
+              {" "}— values pre-filled. You can override any field below.
+            </p>
+            <button
+              type="button"
+              onClick={() => onTemplateChange(form.escalation_template)}
+              className="ml-3 shrink-0 text-xs font-medium text-emerald-600 hover:text-emerald-800 underline"
+            >
+              Reset defaults
+            </button>
+          </div>
         )}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <Select label="Template" value={form.escalation_template} onChange={(e) => onTemplateChange(e.target.value)} options={templateOptions} />
+          <Select label="Escalation Type" value={form.escalation_type} onChange={set("escalation_type")} options={ESCALATION_TYPE_OPTIONS} />
+          <Input label="Escalation Value" type="number" step="0.01" value={form.escalation_value} onChange={set("escalation_value")} />
+          <Input label="Frequency (Months)" type="number" value={form.escalation_frequency_months} onChange={set("escalation_frequency_months")} />
+          <Input label="First Escalation (Months)" type="number" value={form.first_escalation_months} onChange={set("first_escalation_months")} />
+        </div>
         <div className="flex gap-5 mt-3">
           <label className="flex items-center gap-2 text-sm text-gray-700">
-            <input type="checkbox" checked={form.apply_to_cam} onChange={toggle("apply_to_cam")} className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500" disabled={isTemplateDrivenEscalation} />
+            <input type="checkbox" checked={form.apply_to_cam} onChange={toggle("apply_to_cam")} className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500" />
             Apply to CAM
           </label>
           <label className="flex items-center gap-2 text-sm text-gray-700">
-            <input type="checkbox" checked={form.apply_to_parking} onChange={toggle("apply_to_parking")} className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500" disabled={isTemplateDrivenEscalation} />
+            <input type="checkbox" checked={form.apply_to_parking} onChange={toggle("apply_to_parking")} className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500" />
             Apply to Parking
           </label>
         </div>
@@ -446,12 +475,67 @@ export default function FinancialsTab({
           <h4 className="text-sm font-semibold text-gray-700">CAM Charges</h4>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Select label="CAM Basis" value={form.cam_allocation_basis} onChange={set("cam_allocation_basis")} options={CAM_BASIS_OPTIONS} />
-          <Input label="CAM / Sqft" type="number" step="0.01" value={form.cam_per_sqft_monthly} onChange={set("cam_per_sqft_monthly")} />
-          <Input label="CAM Fixed Amount" type="number" step="0.01" value={form.cam_fixed_amount_monthly} onChange={set("cam_fixed_amount_monthly")} />
-          <Input label="CAM %" type="number" step="0.01" value={form.cam_percentage_value} onChange={set("cam_percentage_value")} />
-          <Input label="CAM Monthly Total" type="number" step="0.01" value={form.cam_monthly_total} onChange={set("cam_monthly_total")} />
+          <Select
+            label="CAM Source"
+            value={form.cam_policy_source || "INHERIT_SITE"}
+            onChange={set("cam_policy_source")}
+            options={CAM_POLICY_SOURCE_OPTIONS}
+          />
         </div>
+        <p className="text-xs text-gray-500 mt-2 mb-4">
+          {isCamOverride
+            ? "Lease override is active. These values will be used during invoice CAM calculation."
+            : "Site CAM configuration will be used during invoice generation (recommended)."}
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <Select
+            label="CAM Basis"
+            value={form.cam_allocation_basis}
+            onChange={set("cam_allocation_basis")}
+            options={CAM_BASIS_OPTIONS}
+            disabled={!isCamOverride}
+          />
+          <Input
+            label="CAM / Sqft"
+            type="number"
+            step="0.01"
+            value={form.cam_per_sqft_monthly}
+            onChange={set("cam_per_sqft_monthly")}
+            disabled={!isCamOverride}
+          />
+          <Input
+            label="CAM Fixed Amount"
+            type="number"
+            step="0.01"
+            value={form.cam_fixed_amount_monthly}
+            onChange={set("cam_fixed_amount_monthly")}
+            disabled={!isCamOverride}
+          />
+          <Input
+            label="CAM %"
+            type="number"
+            step="0.01"
+            value={form.cam_percentage_value}
+            onChange={set("cam_percentage_value")}
+            disabled={!isCamOverride}
+          />
+          <Input
+            label="CAM Monthly Total"
+            type="number"
+            step="0.01"
+            value={form.cam_monthly_total}
+            onChange={set("cam_monthly_total")}
+            disabled={!isCamOverride}
+          />
+        </div>
+        {isCamOverride && camOverridePreview && (
+          <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
+            <p className="text-xs text-emerald-700">
+              CAM Override Preview: <span className="font-semibold">{formatINR2(camOverridePreview.amount)}</span>
+              {" "}({camOverridePreview.formula})
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Deposit */}

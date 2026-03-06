@@ -8,19 +8,22 @@ import {
   arRulesAPI,
   escalationTemplatesAPI,
   leaseAvailabilityAPI,
-  leaseClauseConfigAPI,
   leaseNotesAPI,
   leaseDocumentsAPI,
+  siteBillingConfigAPI,
   sitesAPI,
   tenantCompaniesAPI,
 } from "../../../../services/api";
 import PageHeader from "../../../../components/ui/PageHeader";
 import {
+  AGREEMENT_VIEW_TABS,
+  buildLeaseCamPayload,
   calculateBufferSummary,
   calculateAnnualRentFromMonthly,
   calculateMonthlyRentFromRateAndArea,
   cleanObject,
   deriveEscalationFormFromTemplate,
+  hasLeaseCamOverride,
   resolveBaseRentMonthly,
   toNumberOrNull,
 } from "./constants";
@@ -29,12 +32,13 @@ import AgreementTabPager from "./AgreementTabPager";
 import BasicPartiesTab from "./tabs/BasicPartiesTab";
 import PropertyAllocationTab from "./tabs/PropertyAllocationTab";
 import FinancialsTab from "./tabs/FinancialsTab";
-import ClauseConfigTab from "./tabs/ClauseConfigTab";
+import ClausesTab from "./tabs/ClausesTab";
 import ARRulesTab from "./tabs/ARRulesTab";
 import NotesTab from "./tabs/NotesTab";
 import DocumentsTab from "./tabs/DocumentsTab";
 import ReviewActionsTab from "./tabs/ReviewActionsTab";
 import TenantSetupTab from "./tabs/TenantSetupTab";
+import ApprovalsTab from "./tabs/ApprovalsTab";
 
 import Button from "../../../../components/ui/Button";
 import { CalendarPlus, FileText } from "lucide-react";
@@ -71,6 +75,7 @@ const initialFinancialForm = {
   first_escalation_months: "12",
   apply_to_cam: false,
   apply_to_parking: false,
+  cam_policy_source: "INHERIT_SITE",
   cam_allocation_basis: "PRO_RATA",
   cam_per_sqft_monthly: "",
   cam_fixed_amount_monthly: "",
@@ -102,6 +107,15 @@ const initialDocForm = {
   file: null,
 };
 
+const flattenSections = (sections = [], parentPath = "") =>
+  sections.flatMap((section) => {
+    const pathLabel = parentPath ? `${parentPath} / ${section.name}` : section.name;
+    return [
+      { value: String(section.id), label: pathLabel },
+      ...flattenSections(section.children || [], pathLabel),
+    ];
+  });
+
 export default function AgreementViewPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -124,88 +138,6 @@ export default function AgreementViewPage() {
   const [floorOptions, setFloorOptions] = useState([]);
   const [unitOptions, setUnitOptions] = useState([]);
 
-  const [clauseForm, setClauseForm] = useState({
-    termination: {
-      tenant_early_exit_permitted: false,
-      tenant_notice_days: 90,
-      tenant_penalty_type: "",
-      tenant_penalty_value: "",
-      tenant_exit_conditions: "",
-      landlord_early_termination_permitted: false,
-      landlord_notice_days: 180,
-      landlord_compensation_type: "",
-      landlord_compensation_value: "",
-      landlord_relocation_assistance: false,
-      landlord_termination_conditions: "",
-      break_clause_enabled: false,
-      break_date: "",
-      break_notice_days: "",
-      break_penalty: "",
-      break_penalty_type: "",
-      break_conditions: "",
-      cure_period_days: 30,
-      termination_clause: "",
-    },
-    renewal_option: {
-      pre_renewal_notice_days: 120,
-      auto_renewal_enabled: false,
-      auto_renewal_term_months: "",
-      max_renewal_cycles: 3,
-      renewal_notes: "",
-    },
-    sublet_signage: {
-      sublet_permission: "PROHIBITED",
-      sublet_approval_required: true,
-      max_sublet_percentage: "",
-      sublet_restrictions: "",
-      signage_permitted: true,
-      signage_approval_required: true,
-      signage_area_sqft: "",
-      signage_area_unit: "SQFT",
-      signage_locations: "",
-      signage_cost_responsibility: "Tenant",
-    },
-    exclusivity: {
-      exclusive_use_granted: false,
-      exclusive_category: "",
-      exclusive_radius: "Within Property",
-      exclusive_exceptions: "",
-      non_compete_enabled: false,
-      non_compete_duration_months: "",
-      non_compete_radius_km: "",
-      non_compete_scope: "",
-    },
-    insurance_requirement: {
-      restore_condition: "ORIGINAL",
-      restore_details: "",
-      reinstatement_timeline_days: "",
-      public_liability_required: true,
-      public_liability_coverage: "",
-      public_liability_currency: "INR",
-      property_insurance_required: true,
-      property_insurance_coverage: "",
-      landlord_additional_insured: true,
-      proof_required: true,
-      proof_frequency: "Annual",
-      indemnity_notes: "",
-    },
-    dispute_resolution: {
-      dispute_mechanism: "MEDIATION",
-      arbitration_seat: "",
-      arbitration_language: "English",
-      number_of_arbitrators: 1,
-      arbitration_institution: "",
-      mediation_required_first: false,
-      mediation_period_days: "",
-      governing_law_country: "India",
-      governing_law_state: "",
-      jurisdiction_court: "",
-      exclusive_jurisdiction: true,
-      dispute_summary: "",
-    },
-  });
-  const [clauseLoading, setClauseLoading] = useState(false);
-
   const [notes, setNotes] = useState([]);
   const [notesLoading, setNotesLoading] = useState(false);
   const [noteText, setNoteText] = useState("");
@@ -227,12 +159,11 @@ export default function AgreementViewPage() {
     escalation_days: "30",
   });
   const [arRuleId, setArRuleId] = useState(null);
-  const [arRulesLoading, setArRulesLoading] = useState(false);
+  const [siteConfig, setSiteConfig] = useState(null);
 
   const [savingBasic, setSavingBasic] = useState(false);
   const [savingFinancials, setSavingFinancials] = useState(false);
   const [savingAllocation, setSavingAllocation] = useState(false);
-  const [savingClause, setSavingClause] = useState(false);
   const [savingARRules, setSavingARRules] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
   const [uploadingDoc, setUploadingDoc] = useState(false);
@@ -282,6 +213,7 @@ export default function AgreementViewPage() {
       first_escalation_months: agreement.escalation?.first_escalation_months ?? 12,
       apply_to_cam: !!agreement.escalation?.apply_to_cam,
       apply_to_parking: !!agreement.escalation?.apply_to_parking,
+      cam_policy_source: hasLeaseCamOverride(agreement.cam) ? "OVERRIDE" : "INHERIT_SITE",
       cam_allocation_basis: agreement.cam?.allocation_basis || "PRO_RATA",
       cam_per_sqft_monthly: agreement.cam?.per_sqft_monthly ?? "",
       cam_fixed_amount_monthly: agreement.cam?.fixed_amount_monthly ?? "",
@@ -382,36 +314,7 @@ export default function AgreementViewPage() {
     }
   };
 
-  const fetchClauseConfig = async () => {
-    setClauseLoading(true);
-    try {
-      const res = await leaseClauseConfigAPI.get(id);
-      // Merge API data over defaults — nulls become "" so inputs stay controlled
-      const merge = (defaults, src) => {
-        if (!src) return defaults;
-        const out = { ...defaults };
-        Object.keys(defaults).forEach((k) => {
-          if (src[k] !== undefined && src[k] !== null) out[k] = src[k];
-        });
-        return out;
-      };
-      setClauseForm((p) => ({
-        termination:          merge(p.termination,          res?.termination),
-        renewal_option:       merge(p.renewal_option,       res?.renewal_option),
-        sublet_signage:       merge(p.sublet_signage,       res?.sublet_signage),
-        exclusivity:          merge(p.exclusivity,          res?.exclusivity),
-        insurance_requirement: merge(p.insurance_requirement, res?.insurance_requirement),
-        dispute_resolution:   merge(p.dispute_resolution,   res?.dispute_resolution),
-      }));
-    } catch {
-      /* keep defaults on error */
-    } finally {
-      setClauseLoading(false);
-    }
-  };
-
   const fetchARRules = async () => {
-    setArRulesLoading(true);
     try {
       const res = await arRulesAPI.byAgreement(id);
       setArRuleId(res.id);
@@ -430,8 +333,14 @@ export default function AgreementViewPage() {
     } catch {
       /* 404 = no record yet, keep defaults */
       setArRuleId(null);
-    } finally {
-      setArRulesLoading(false);
+    }
+    if (data?.site) {
+      try {
+        const sc = await siteBillingConfigAPI.bySite(data.site);
+        setSiteConfig(sc);
+      } catch {
+        setSiteConfig(null);
+      }
     }
   };
 
@@ -527,21 +436,20 @@ export default function AgreementViewPage() {
 
   useEffect(() => {
     if (activeTab === 2) fetchAllocationsAndUnits();
-    if (activeTab === 4) fetchClauseConfig();
     if (activeTab === 5) fetchARRules();
     if (activeTab === 6) fetchNotes();
     if (activeTab === 7) fetchDocuments();
   }, [activeTab, data?.site]);
 
-  useEffect(() => {
-    if (!financialForm.escalation_template) return;
-    const selectedTemplate = templates.find(
-      (t) => String(t.id) === String(financialForm.escalation_template)
-    );
+  const handleEscalationTemplateChange = (templateId) => {
+    const selectedTemplate = templates.find((t) => String(t.id) === String(templateId));
     const derived = deriveEscalationFormFromTemplate(selectedTemplate);
-    if (!derived) return;
-    setFinancialForm((prev) => ({ ...prev, ...derived }));
-  }, [financialForm.escalation_template, templates]);
+    setFinancialForm((prev) => ({
+      ...prev,
+      escalation_template: templateId || "",
+      ...(derived || {}),
+    }));
+  };
 
   const refreshAgreementWithMessage = async (msg) => {
     if (msg) toast.success(msg);
@@ -549,7 +457,8 @@ export default function AgreementViewPage() {
   };
 
   const goBack = () => setActiveTab((prev) => Math.max(prev - 1, 0));
-  const goNext = () => setActiveTab((prev) => Math.min(prev + 1, 8));
+  const goNext = () =>
+    setActiveTab((prev) => Math.min(prev + 1, AGREEMENT_VIEW_TABS.length - 1));
 
   const handleSaveBasic = async (e) => {
     e.preventDefault();
@@ -610,13 +519,7 @@ export default function AgreementViewPage() {
           apply_to_cam: !!financialForm.apply_to_cam,
           apply_to_parking: !!financialForm.apply_to_parking,
         }),
-        cam: cleanObject({
-          allocation_basis: financialForm.cam_allocation_basis,
-          per_sqft_monthly: toNumberOrNull(financialForm.cam_per_sqft_monthly),
-          fixed_amount_monthly: toNumberOrNull(financialForm.cam_fixed_amount_monthly),
-          percentage_value: toNumberOrNull(financialForm.cam_percentage_value),
-          monthly_total: toNumberOrNull(financialForm.cam_monthly_total),
-        }),
+        cam: buildLeaseCamPayload(financialForm),
         deposit: cleanObject({
           amount: toNumberOrNull(financialForm.deposit_amount),
           months_equivalent: toNumberOrNull(financialForm.deposit_months_equivalent),
@@ -683,28 +586,6 @@ export default function AgreementViewPage() {
       await fetchAgreement();
     } catch (err) {
       toast.error(err.message);
-    }
-  };
-
-  const handleSaveClauseConfig = async (e) => {
-    e.preventDefault();
-    setSavingClause(true);
-    try {
-      await leaseClauseConfigAPI.update(id, {
-        termination:          clauseForm.termination,
-        renewal_option:       clauseForm.renewal_option,
-        sublet_signage:       clauseForm.sublet_signage,
-        exclusivity:          clauseForm.exclusivity,
-        insurance_requirement: clauseForm.insurance_requirement,
-        dispute_resolution:   clauseForm.dispute_resolution,
-      });
-      toast.success("Legal config saved");
-      await fetchClauseConfig();
-      goNext();
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setSavingClause(false);
     }
   };
 
@@ -819,6 +700,9 @@ export default function AgreementViewPage() {
   const siteOptions = sites.map((s) => ({ value: String(s.id), label: s.name || s.code || `Site ${s.id}` }));
   const templateOptions = templates.map((t) => ({ value: String(t.id), label: t.name }));
   const structureOptions = structures.map((s) => ({ value: String(s.id), label: s.name || s.code || `Structure ${s.id}` }));
+  const structureSections = Array.isArray(data?.structure?.sections) ? data.structure.sections : [];
+  const sectionOptions = flattenSections(structureSections);
+  const hasStructure = !!(data?.structure && (data.structure.id || data.structure));
   const totalAllocatedAreaFromData = toNumberOrNull(data?.total_allocated_area);
   const totalAllocatedAreaFromAllocations = allocations.reduce(
     (sum, alloc) => sum + (toNumberOrNull(alloc.allocated_area_sqft) || 0),
@@ -869,7 +753,7 @@ export default function AgreementViewPage() {
         }
       />
 
-      <AgreementTabsNav activeTab={activeTab} onChange={setActiveTab} />
+      <AgreementTabsNav activeTab={activeTab} onChange={setActiveTab} tabs={AGREEMENT_VIEW_TABS} />
 
       {activeTab === 0 && (
         <TenantSetupTab
@@ -917,6 +801,7 @@ export default function AgreementViewPage() {
           form={financialForm}
           setForm={setFinancialForm}
           templateOptions={templateOptions}
+          onTemplateChange={handleEscalationTemplateChange}
           effectiveBaseRentMonthly={effectiveBaseRentMonthly}
           totalAllocatedAreaSqft={totalAllocatedAreaSqft}
           bufferSummary={bufferSummary}
@@ -926,12 +811,10 @@ export default function AgreementViewPage() {
       )}
 
       {activeTab === 4 && (
-        <ClauseConfigTab
-          loading={clauseLoading}
-          form={clauseForm}
-          setForm={setClauseForm}
-          onSubmit={handleSaveClauseConfig}
-          saving={savingClause}
+        <ClausesTab
+          agreementId={id}
+          sectionOptions={sectionOptions}
+          hasStructure={hasStructure}
         />
       )}
 
@@ -942,6 +825,8 @@ export default function AgreementViewPage() {
           onSubmit={handleSaveARRules}
           saving={savingARRules}
           arRuleId={arRuleId}
+          siteConfig={siteConfig}
+          agreementId={id}
         />
       )}
 
@@ -968,6 +853,7 @@ export default function AgreementViewPage() {
           loading={documentsLoading}
           onDelete={handleDeleteDocument}
           onEdit={handleEditDocument}
+          agreementId={id}
         />
       )}
 
@@ -982,9 +868,13 @@ export default function AgreementViewPage() {
         />
       )}
 
+      {activeTab === 9 && (
+        <ApprovalsTab agreementId={id} />
+      )}
+
       <AgreementTabPager
         activeTab={activeTab}
-        totalTabs={9}
+        totalTabs={AGREEMENT_VIEW_TABS.length}
         onBack={goBack}
         onNext={goNext}
       />

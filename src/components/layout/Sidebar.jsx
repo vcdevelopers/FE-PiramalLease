@@ -135,13 +135,17 @@ const masterDataItems = [
     match: (p) =>
       [
         "/billing/rules",
+        "/billing/lease-rules",
         "/billing/credit-rules",
         "/billing/dispute-rules",
         "/billing/site-config",
         "/billing/ageing",
+        "/billing/ar-settings",
       ].some((base) => p === base || p.startsWith(base + "/")),
     items: [
+      { to: "/billing/ar-settings", label: "AR Settings" },
       { to: "/billing/rules", label: "Billing Rules" },
+      { to: "/billing/lease-rules", label: "Lease Rules" },
       { to: "/billing/credit-rules", label: "Credit Rules" },
       { to: "/billing/dispute-rules", label: "Dispute Rules" },
       { to: "/billing/site-config", label: "Site Config" },
@@ -211,14 +215,6 @@ const billingCollItems = [
     module: "AR",
     to: "/billing/ar-overview",
     match: (p) => p.startsWith("/billing/ar-overview"),
-  },
-  {
-    key: "ar-settings",
-    label: "AR Settings",
-    icon: Settings,
-    module: "AR",
-    to: "/billing/ar-settings",
-    match: (p) => p.startsWith("/billing/ar-settings"),
   },
   {
     key: "collections",

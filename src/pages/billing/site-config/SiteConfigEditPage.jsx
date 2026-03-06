@@ -49,11 +49,6 @@ export default function SiteConfigEditPage() {
             default_gst_invoice_flag: c.default_gst_invoice_flag !== false,
             default_payment_term: c.default_payment_term ?? "NET_30",
             grace_period_days: c.grace_period_days ?? 7,
-            early_payment_discount_percent: String(c.early_payment_discount_percent ?? 0),
-            early_payment_discount_days: c.early_payment_discount_days ?? 0,
-            late_fee_percent: String(c.late_fee_percent ?? 0),
-            late_fee_flat_amount: c.late_fee_flat_amount ?? "",
-            interest_rate_annual: String(c.interest_rate_annual ?? 0),
             default_gst_rate: String(c.default_gst_rate ?? 18),
             gst_split_logic: c.gst_split_logic ?? "IGST",
             revenue_gl: c.revenue_gl ?? "",
@@ -75,11 +70,6 @@ export default function SiteConfigEditPage() {
     try {
       const payload = {
         ...form,
-        early_payment_discount_percent: parseFloat(form.early_payment_discount_percent) || 0,
-        early_payment_discount_days: parseInt(form.early_payment_discount_days, 10) || 0,
-        late_fee_percent: parseFloat(form.late_fee_percent) || 0,
-        late_fee_flat_amount: form.late_fee_flat_amount ? parseFloat(form.late_fee_flat_amount) : null,
-        interest_rate_annual: parseFloat(form.interest_rate_annual) || 0,
         default_gst_rate: parseFloat(form.default_gst_rate) || 0,
         counter_padding: parseInt(form.counter_padding, 10) || 4,
         generation_day_of_month: parseInt(form.generation_day_of_month, 10) || 1,

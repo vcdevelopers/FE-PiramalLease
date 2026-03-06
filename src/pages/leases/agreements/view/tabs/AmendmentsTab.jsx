@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { FilePen, Plus, X, Calendar, FileText, Info, ChevronRight } from "lucide-react";
+import { FilePen, Plus, X, Calendar, FileText, ChevronRight, Play, CheckCircle2, XCircle, SkipForward, Clock, ChevronDown, ChevronUp, Send } from "lucide-react";
 import toast from "react-hot-toast";
-import { leaseAmendmentsAPI } from "../../../../../services/api";
+import { leaseAmendmentsAPI, amendmentApprovalsAPI } from "../../../../../services/api";
 import Button from "../../../../../components/ui/Button";
 import Badge from "../../../../../components/ui/Badge";
 import Input from "../../../../../components/ui/Input";
@@ -26,6 +26,8 @@ const STATUS_COLOR = {
   REJECTED: "red",
   DRAFT: "gray",
   EXECUTED: "blue",
+  PENDING_REVIEW: "amber",
+  PENDING_APPROVAL: "amber",
 };
 
 const today = new Date().toISOString().slice(0, 10);
@@ -42,7 +44,178 @@ const emptyForm = {
   description: "",
   reason: "",
   initiated_by: "",
+  // structured data fields
+  base_rent_monthly: "",
+  expiry_date: "",
+  initial_term_months: "",
+  termination_date: "",
+  new_tenant_id: "",
 };
+
+function AmendmentDataFields({ type, form, set }) {
+  if (type === "RENT_REVISION") {
+    return (
+      <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
+        <p className="text-xs font-medium text-amber-800 mb-2">Rent Change Details (applied on execute)</p>
+        <Input
+          label="New Monthly Rent"
+          type="number"
+          value={form.base_rent_monthly}
+          onChange={set("base_rent_monthly")}
+          placeholder="e.g. 105000"
+        />
+      </div>
+    );
+  }
+  if (type === "TERM_EXTENSION" || type === "RENEWAL") {
+    return (
+      <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
+        <p className="text-xs font-medium text-amber-800 mb-2">Term Change Details (applied on execute)</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Input
+            label="New Expiry Date"
+            type="date"
+            icon={Calendar}
+            value={form.expiry_date}
+            onChange={set("expiry_date")}
+          />
+          <Input
+            label="New Term (months)"
+            type="number"
+            value={form.initial_term_months}
+            onChange={set("initial_term_months")}
+            placeholder="e.g. 36"
+          />
+        </div>
+      </div>
+    );
+  }
+  if (type === "EARLY_TERMINATION") {
+    return (
+      <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
+        <p className="text-xs font-medium text-red-800 mb-2">Early Termination Details (applied on execute)</p>
+        <Input
+          label="Termination Date"
+          type="date"
+          icon={Calendar}
+          value={form.termination_date}
+          onChange={set("termination_date")}
+        />
+        <p className="text-xs text-red-600 mt-1">Agreement will be marked TERMINATED on execute.</p>
+      </div>
+    );
+  }
+  if (type === "PARTY_CHANGE") {
+    return (
+      <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
+        <p className="text-xs font-medium text-amber-800 mb-2">Party Change Details (applied on execute)</p>
+        <Input
+          label="New Tenant ID"
+          type="number"
+          value={form.new_tenant_id}
+          onChange={set("new_tenant_id")}
+          placeholder="Enter tenant ID"
+        />
+      </div>
+    );
+  }
+  return null;
+}
+
+function buildAmendmentData(type, form) {
+  if (type === "RENT_REVISION" && form.base_rent_monthly) {
+    return { base_rent_monthly: parseFloat(form.base_rent_monthly) };
+  }
+  if ((type === "TERM_EXTENSION" || type === "RENEWAL") && (form.expiry_date || form.initial_term_months)) {
+    const d = {};
+    if (form.expiry_date) d.expiry_date = form.expiry_date;
+    if (form.initial_term_months) d.initial_term_months = parseInt(form.initial_term_months, 10);
+    return d;
+  }
+  if (type === "EARLY_TERMINATION" && form.termination_date) {
+    return { termination_date: form.termination_date };
+  }
+  if (type === "PARTY_CHANGE" && form.new_tenant_id) {
+    return { new_tenant_id: parseInt(form.new_tenant_id, 10) };
+  }
+  return {};
+}
+
+const STEP_CFG = {
+  PENDING:  { cls: "text-amber-600 bg-amber-100",   icon: Clock,         label: "Pending" },
+  APPROVED: { cls: "text-emerald-600 bg-emerald-100", icon: CheckCircle2, label: "Approved" },
+  REJECTED: { cls: "text-red-600 bg-red-100",         icon: XCircle,      label: "Rejected" },
+  SKIPPED:  { cls: "text-gray-500 bg-gray-100",       icon: SkipForward,  label: "Skipped" },
+};
+
+function AmendmentStepCard({ step, onAction }) {
+  const [actioning, setActioning] = useState(false);
+  const [showComment, setShowComment] = useState(null);
+  const [comment, setComment] = useState("");
+  const cfg = STEP_CFG[step.status] || STEP_CFG.PENDING;
+  const Icon = cfg.icon;
+  const isPending = step.status === "PENDING";
+
+  const doAction = async (action) => {
+    setActioning(true);
+    try {
+      await onAction(step.id, { action, comments: comment });
+      setShowComment(null);
+      setComment("");
+    } finally {
+      setActioning(false);
+    }
+  };
+
+  return (
+    <div className="bg-white border border-gray-200 rounded-xl p-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${cfg.cls}`}>
+            <Icon className="w-3.5 h-3.5" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-gray-800">
+              Step {step.step_order}: {step.step_name || `Approval Step ${step.step_order}`}
+            </p>
+            {step.approver_role && <p className="text-xs text-gray-500">Role: {step.approver_role}</p>}
+            {step.approver_name && <p className="text-xs text-gray-500">Approver: {step.approver_name}</p>}
+          </div>
+        </div>
+        <span className={`text-xs font-medium px-2 py-0.5 rounded-full shrink-0 ${cfg.cls}`}>{cfg.label}</span>
+      </div>
+      {step.comments && (
+        <p className="mt-2 text-xs text-gray-500 bg-gray-50 rounded px-2 py-1">
+          <span className="font-medium">Comment:</span> {step.comments}
+        </p>
+      )}
+      {isPending && !showComment && (
+        <div className="mt-2 flex gap-2 flex-wrap">
+          <Button size="sm" icon={CheckCircle2} loading={actioning} onClick={() => doAction("approve")}>Approve</Button>
+          <Button size="sm" variant="danger" icon={XCircle} onClick={() => setShowComment("reject")}>Reject</Button>
+          {!step.approval_required && (
+            <Button size="sm" variant="secondary" icon={SkipForward} onClick={() => setShowComment("skip")}>Skip</Button>
+          )}
+        </div>
+      )}
+      {isPending && showComment && (
+        <div className="mt-2 space-y-2">
+          <textarea
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder={`Comment for ${showComment}...`}
+            rows={2}
+            className="w-full text-sm border border-gray-300 rounded-lg px-2 py-1.5 outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+          />
+          <div className="flex gap-2">
+            <Button size="sm" loading={actioning} onClick={() => doAction(showComment)}>Confirm {showComment}</Button>
+            <Button size="sm" variant="secondary" onClick={() => { setShowComment(null); setComment(""); }}>Cancel</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function AmendmentsTab({ agreementId }) {
   const navigate = useNavigate();
@@ -51,6 +224,11 @@ export default function AmendmentsTab({ agreementId }) {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [executingId, setExecutingId] = useState(null);
+  const [submittingId, setSubmittingId] = useState(null);
+  const [expandedId, setExpandedId] = useState(null);
+  const [approvalSteps, setApprovalSteps] = useState({});
+  const [loadingSteps, setLoadingSteps] = useState({});
 
   const fetchAmendments = useCallback(() => {
     if (!agreementId) return;
@@ -83,6 +261,7 @@ export default function AmendmentsTab({ agreementId }) {
         effective_from: form.effective_from,
         effective_to: form.effective_to || null,
         changes_summary: [],
+        amendment_data: buildAmendmentData(form.amendment_type, form),
         description: form.description,
         reason: form.reason,
         initiated_by: form.initiated_by,
@@ -100,6 +279,65 @@ export default function AmendmentsTab({ agreementId }) {
     }
   };
 
+  const handleExecute = async (e, amendmentId) => {
+    e.stopPropagation();
+    setExecutingId(amendmentId);
+    try {
+      await leaseAmendmentsAPI.execute(amendmentId);
+      toast.success("Amendment executed — lease fields updated");
+      fetchAmendments();
+    } catch (err) {
+      toast.error(err.message || "Failed to execute amendment");
+    } finally {
+      setExecutingId(null);
+    }
+  };
+
+  const handleSubmitForApproval = async (e, amendmentId) => {
+    e.stopPropagation();
+    setSubmittingId(amendmentId);
+    try {
+      await leaseAmendmentsAPI.submit(amendmentId);
+      toast.success("Amendment submitted for approval");
+      fetchAmendments();
+    } catch (err) {
+      toast.error(err.message || "Failed to submit");
+    } finally {
+      setSubmittingId(null);
+    }
+  };
+
+  const fetchApprovalSteps = async (amendmentId) => {
+    setLoadingSteps((p) => ({ ...p, [amendmentId]: true }));
+    try {
+      const res = await amendmentApprovalsAPI.byAmendment(amendmentId);
+      setApprovalSteps((p) => ({ ...p, [amendmentId]: Array.isArray(res) ? res : res?.results || [] }));
+    } finally {
+      setLoadingSteps((p) => ({ ...p, [amendmentId]: false }));
+    }
+  };
+
+  const toggleExpand = (amendmentId) => {
+    if (expandedId === amendmentId) {
+      setExpandedId(null);
+    } else {
+      setExpandedId(amendmentId);
+      if (!approvalSteps[amendmentId]) fetchApprovalSteps(amendmentId);
+    }
+  };
+
+  const handleApprovalAction = async (stepId, payload, amendmentId) => {
+    try {
+      await amendmentApprovalsAPI.action(stepId, payload);
+      toast.success(`Step ${payload.action}d`);
+      fetchApprovalSteps(amendmentId);
+      fetchAmendments();
+    } catch (err) {
+      toast.error(err.message || "Action failed");
+      throw err;
+    }
+  };
+
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -112,11 +350,7 @@ export default function AmendmentsTab({ agreementId }) {
           )}
         </div>
         {!showForm && (
-          <Button
-            icon={Plus}
-            onClick={() => setShowForm(true)}
-            className="text-sm"
-          >
+          <Button icon={Plus} onClick={() => setShowForm(true)} className="text-sm">
             Add Amendment
           </Button>
         )}
@@ -188,6 +422,9 @@ export default function AmendmentsTab({ agreementId }) {
               </div>
             </div>
 
+            {/* Per-type structured data fields */}
+            <AmendmentDataFields type={form.amendment_type} form={form} set={set} />
+
             {/* Reason & Description */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -237,33 +474,98 @@ export default function AmendmentsTab({ agreementId }) {
         </div>
       ) : (
         <div className="space-y-2">
-          {amendments.map((a) => (
-            <div
-              key={a.id}
-              onClick={() => navigate(`/leases/amendments/${a.id}`)}
-              className="bg-white border border-gray-200 rounded-xl px-4 py-3 flex items-center gap-4 cursor-pointer hover:border-emerald-300 hover:bg-emerald-50/20 transition-colors"
-            >
-              <div className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center shrink-0">
-                <FileText className="w-4 h-4 text-gray-500" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-gray-800 truncate">{a.title || `Amendment ${a.amendment_id}`}</p>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  {a.amendment_type?.replace(/_/g, " ")} · {a.amendment_id} · Effective {a.effective_from || "—"}
-                </p>
-              </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <div className="text-right hidden sm:block">
-                  <p className="text-xs text-gray-400">{a.amendment_date}</p>
-                  <p className="text-xs text-gray-400">{a.previous_version} → {a.new_version}</p>
+          {amendments.map((a) => {
+            const isExpanded = expandedId === a.id;
+            const steps = approvalSteps[a.id] || [];
+            const stepsLoading = loadingSteps[a.id];
+            const isDraft = !a.approval_status || a.approval_status === "DRAFT" || a.approval_status === "PENDING_REVIEW";
+            const isPendingApproval = a.approval_status === "PENDING_APPROVAL";
+            return (
+              <div key={a.id}>
+                <div
+                  onClick={() => navigate(`/leases/amendments/${a.id}`)}
+                  className={`bg-white border border-gray-200 ${isExpanded ? "rounded-t-xl border-b-0" : "rounded-xl"} px-4 py-3 flex items-center gap-4 cursor-pointer hover:border-emerald-300 hover:bg-emerald-50/20 transition-colors`}
+                >
+                  <div className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center shrink-0">
+                    <FileText className="w-4 h-4 text-gray-500" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-gray-800 truncate">{a.title || `Amendment ${a.amendment_id}`}</p>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      {a.amendment_type?.replace(/_/g, " ")} · {a.amendment_id} · Effective {a.effective_from || "—"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="text-right hidden sm:block">
+                      <p className="text-xs text-gray-400">{a.amendment_date}</p>
+                      <p className="text-xs text-gray-400">{a.previous_version} → {a.new_version}</p>
+                    </div>
+                    <Badge color={STATUS_COLOR[a.approval_status] || "gray"}>
+                      {a.approval_status || "DRAFT"}
+                    </Badge>
+                    {isDraft && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon={Send}
+                        loading={submittingId === a.id}
+                        onClick={(e) => handleSubmitForApproval(e, a.id)}
+                        className="text-xs"
+                      >
+                        Submit
+                      </Button>
+                    )}
+                    {a.approval_status === "APPROVED" && (
+                      <Button
+                        size="sm"
+                        icon={Play}
+                        loading={executingId === a.id}
+                        onClick={(e) => handleExecute(e, a.id)}
+                        className="text-xs"
+                      >
+                        Execute
+                      </Button>
+                    )}
+                    {isPendingApproval && (
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); toggleExpand(a.id); }}
+                        className="p-1 rounded hover:bg-gray-100 text-amber-500"
+                        title="View approval steps"
+                      >
+                        {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                      </button>
+                    )}
+                    <ChevronRight className="w-4 h-4 text-gray-400" />
+                  </div>
                 </div>
-                <Badge color={STATUS_COLOR[a.approval_status] || "gray"}>
-                  {a.approval_status || "DRAFT"}
-                </Badge>
-                <ChevronRight className="w-4 h-4 text-gray-400" />
+                {isExpanded && (
+                  <div className="border-x border-b border-amber-200 rounded-b-xl px-4 pb-4 pt-3 bg-amber-50/20 space-y-2">
+                    <p className="text-xs font-medium text-amber-700 mb-2">Approval Steps</p>
+                    {stepsLoading ? (
+                      <div className="flex items-center gap-2 text-xs text-gray-500 py-2">
+                        <div className="w-4 h-4 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+                        Loading steps...
+                      </div>
+                    ) : steps.length === 0 ? (
+                      <p className="text-xs text-gray-400 py-2">No approval steps found.</p>
+                    ) : (
+                      steps
+                        .slice()
+                        .sort((x, y) => x.step_order - y.step_order)
+                        .map((step) => (
+                          <AmendmentStepCard
+                            key={step.id}
+                            step={step}
+                            onAction={(stepId, payload) => handleApprovalAction(stepId, payload, a.id)}
+                          />
+                        ))
+                    )}
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
