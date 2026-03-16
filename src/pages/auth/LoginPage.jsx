@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Mail, Lock, LogIn, Loader2 } from "lucide-react";
+import { Mail, Lock, Loader2 } from "lucide-react";
 import { authAPI } from "../../services/api";
 import { useAuth } from "../../contexts/AuthContext";
 
@@ -46,11 +46,11 @@ export default function LoginPage() {
     <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
       <div className="w-full max-w-md bg-white rounded-xl border border-gray-200 shadow-sm p-8">
         <div className="text-center mb-8">
-          <div className="w-14 h-14 bg-emerald-100 rounded-xl flex items-center justify-center mx-auto mb-4">
-            <LogIn className="w-7 h-7 text-emerald-600" />
+          <div className="w-14 h-14 rounded-xl overflow-hidden mx-auto mb-4">
+            <img src="/pm.jpeg" alt="Piramal" className="w-full h-full object-cover" />
           </div>
-          <h1 className="text-xl font-semibold text-gray-800">Sign in</h1>
-          <p className="text-sm text-gray-500 mt-1">Use your username and password</p>
+          <h1 className="text-2xl font-bold text-gray-900 mb-1">Piramal</h1>
+          <p className="text-sm text-gray-500">Sign in to your account</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">

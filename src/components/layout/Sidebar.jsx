@@ -532,16 +532,16 @@ export default function Sidebar() {
     >
       {/* ── Brand ── */}
       <div
-        className={`border-b border-gray-100 flex items-center gap-2 min-h-[4.5rem] ${
+        className={`border-b border-gray-100 flex items-center gap-2 min-h-[4.5rem] bg-white ${
           collapsed ? "flex-col justify-center p-2" : "justify-between p-3"
         }`}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-9 h-9 rounded-lg bg-emerald-100 flex items-center justify-center shrink-0">
-            <Building2 className="w-5 h-5 text-emerald-600" />
+          <div className="w-9 h-9 rounded-lg overflow-hidden shrink-0">
+            <img src="/pm.jpeg" alt="Piramal" className="w-full h-full object-cover" />
           </div>
           {!collapsed && (
-            <span className="font-semibold text-gray-800 text-lg truncate">PropFolio</span>
+            <span className="font-semibold text-gray-800 text-lg truncate">Piramal</span>
           )}
         </div>
         <button

@@ -19,7 +19,6 @@ import EntityCreatePage from "./pages/admin/entities/EntityCreatePage";
 import EntityEditPage from "./pages/admin/entities/EntityEditPage";
 import EntityViewPage from "./pages/admin/entities/EntityViewPage";
 import ScopeListPage from "./pages/admin/scopes/ScopeListPage";
-import ScopeCreatePage from "./pages/admin/scopes/ScopeCreatePage";
 import ScopeViewPage from "./pages/admin/scopes/ScopeViewPage";
 import OrgStructureLayout from "./pages/org-structure/OrgStructureLayout";
 import UserManagementLayout from "./pages/admin/UserManagementLayout";
@@ -29,7 +28,6 @@ import UserViewPage from "./pages/admin/users/UserViewPage";
 import RoleListPage from "./pages/admin/roles/RoleListPage";
 import RoleCreatePage from "./pages/admin/roles/RoleCreatePage";
 import RoleViewPage from "./pages/admin/roles/RoleViewPage";
-import PermissionsListPage from "./pages/admin/permissions/PermissionsListPage";
 import MembershipListPage from "./pages/admin/memberships/MembershipListPage";
 import MembershipCreatePage from "./pages/admin/memberships/MembershipCreatePage";
 
@@ -138,6 +136,8 @@ import ApprovalsInboxPage from "./pages/approvals/ApprovalsInboxPage";
 
 // Dashboard
 import DashboardPage from "./pages/dashboard/DashboardPage";
+// Static dashboard (client demo — swap back to DashboardPage once APIs are ready)
+import StaticDashboardPage from "./pages/staticdashboard/StaticDashboardPage";
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated, loading, needsScopeSelection } = useAuth();
@@ -169,8 +169,8 @@ export default function App() {
           </ProtectedRoute>
         }
       >
-        {/* Dashboard */}
-        <Route index element={<DashboardPage />} />
+        {/* Dashboard — StaticDashboardPage for client demo; swap to DashboardPage once APIs ready */}
+        <Route index element={<StaticDashboardPage />} />
 
         {/* Tenant routes */}
         <Route path="tenants" element={<TenantListPage />} />
@@ -321,7 +321,8 @@ export default function App() {
         <Route path="admin/entities/:id/edit" element={<EntityEditPage />} />
 
         <Route path="admin/scopes" element={<ScopeListPage />} />
-        <Route path="admin/scopes/create" element={<ScopeCreatePage />} />
+        {/* Scope creation is hidden because scopes are auto-generated from hierarchy setup. */}
+        <Route path="admin/scopes/create" element={<Navigate to="/admin/scopes" replace />} />
         <Route path="admin/scopes/:id" element={<ScopeViewPage />} />
 
         <Route path="admin/users" element={<UserManagementLayout />}>
@@ -336,9 +337,7 @@ export default function App() {
           <Route path=":id" element={<RoleViewPage />} />
         </Route>
 
-        <Route path="admin/permissions" element={<UserManagementLayout />}>
-          <Route index element={<PermissionsListPage />} />
-        </Route>
+        <Route path="admin/permissions" element={<Navigate to="/admin/roles" replace />} />
 
         <Route path="admin/memberships" element={<UserManagementLayout />}>
           <Route index element={<MembershipListPage />} />
@@ -378,7 +377,7 @@ export default function App() {
           <Route path="roles" element={<RoleListPage />} />
           <Route path="roles/create" element={<RoleCreatePage />} />
           <Route path="roles/:id" element={<RoleViewPage />} />
-          <Route path="permissions" element={<PermissionsListPage />} />
+          <Route path="permissions" element={<Navigate to="/user-management/roles" replace />} />
           <Route path="memberships" element={<MembershipListPage />} />
           <Route path="memberships/create" element={<MembershipCreatePage />} />
         </Route>
