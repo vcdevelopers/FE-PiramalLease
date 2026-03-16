@@ -25,7 +25,7 @@ export default function MembershipCreatePage() {
 
   useEffect(() => {
     if (form.scope) {
-      rolesAPI.list({ scope_id: form.scope }).then((res) => {
+      rolesAPI.list({ scope_id: form.scope, status: "PUBLISHED" }).then((res) => {
         setRoles(res?.results || res || []);
       });
     } else {

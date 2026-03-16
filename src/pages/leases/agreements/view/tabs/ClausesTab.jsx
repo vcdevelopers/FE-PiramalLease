@@ -32,8 +32,13 @@ const CLAUSE_TYPES = [
 
 const DEFAULT_TYPE_STATE = {
   usageId: null, clauseId: "", active: true, sectionId: "",
-  overrides: {}, masterConfig: {}, saving: false,
+  overrides: {}, masterConfig: {}, bodyText: "", saving: false,
 };
+
+const DEFAULT_GENERAL_ROW = () => ({
+  usageId: null, clauseId: "", active: true, sectionId: "",
+  bodyText: "", saving: false,
+});
 
 // ── Shared UI helpers ─────────────────────────────────────────────────────────
 function Toggle({ label, hint, checked, onChange }) {
@@ -479,6 +484,13 @@ function TypeCard({ typeKey, label, icon: Icon, color, state, clauses, sectionOp
           {state.clauseId && showOverrides && (
             <div className="border border-gray-100 rounded-lg p-4 bg-gray-50/40 space-y-4">
               {renderOverrides()}
+              <Textarea
+                label="Custom Clause Text (optional — overrides master version text for PDF)"
+                value={state.bodyText}
+                onChange={(e) => onUpdate({ bodyText: e.target.value })}
+                rows={4}
+                placeholder="Leave blank to use the master clause version text"
+              />
             </div>
           )}
 
@@ -509,6 +521,54 @@ function TypeCard({ typeKey, label, icon: Icon, color, state, clauses, sectionOp
   );
 }
 
+// ── General clause row ────────────────────────────────────────────────────────
+function GeneralClauseRow({ row, index, clauses, sectionOptions, hasStructure, onChange, onSave, onRemove }) {
+  const clauseOptions = [
+    { value: "", label: "— Select clause —" },
+    ...clauses.map((cl) => ({ value: String(cl.id), label: cl.title })),
+  ];
+  return (
+    <div className="border border-gray-200 rounded-lg p-4 space-y-3 bg-white">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">General Clause {index + 1}</span>
+        <button type="button" onClick={onRemove} className="text-xs text-red-500 hover:text-red-700">Remove</button>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <Select label="Clause" value={row.clauseId} onChange={(e) => onChange({ clauseId: e.target.value })} options={clauseOptions} />
+        {hasStructure && (
+          <Select
+            label="Agreement Section"
+            value={row.sectionId}
+            onChange={(e) => onChange({ sectionId: e.target.value })}
+            options={[{ value: "", label: "— None —" }, ...sectionOptions]}
+          />
+        )}
+      </div>
+      {row.clauseId && (
+        <>
+          <Toggle
+            label="Clause active for this agreement"
+            checked={row.active}
+            onChange={(e) => onChange({ active: e.target.checked })}
+          />
+          <Textarea
+            label="Custom Clause Text (optional — overrides master version text for PDF)"
+            value={row.bodyText}
+            onChange={(e) => onChange({ bodyText: e.target.value })}
+            rows={3}
+            placeholder="Leave blank to use the master clause version text"
+          />
+        </>
+      )}
+      <div className="flex justify-end">
+        <Button type="button" onClick={onSave} loading={row.saving} variant="primary" size="sm">
+          {row.usageId ? "Update" : row.clauseId ? "Add Clause" : "Skip"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 // ── Main export ───────────────────────────────────────────────────────────────
 export default function ClausesTab({ agreementId, sectionOptions = [], hasStructure = false }) {
   const [allClauses, setAllClauses] = useState([]);
@@ -516,6 +576,7 @@ export default function ClausesTab({ agreementId, sectionOptions = [], hasStruct
   const [typeStates, setTypeStates] = useState(
     Object.fromEntries(CLAUSE_TYPES.map(({ key }) => [key, { ...DEFAULT_TYPE_STATE }]))
   );
+  const [generalRows, setGeneralRows] = useState([DEFAULT_GENERAL_ROW()]);
 
   const loadData = useCallback(async () => {
     setLoadingData(true);
@@ -538,10 +599,26 @@ export default function ClausesTab({ agreementId, sectionOptions = [], hasStruct
           sectionId: usage?.section ? String(usage.section) : "",
           overrides: usage?.custom_config || {},
           masterConfig: usage?.master_config || {},
+          bodyText: usage?.custom_body_text || "",
           saving: false,
         };
       });
       setTypeStates(newStates);
+
+      // Load GENERAL clause usages
+      const generalUsages = usages.filter((u) => u.clause_type === "GENERAL");
+      setGeneralRows(
+        generalUsages.length > 0
+          ? generalUsages.map((u) => ({
+              usageId: u.id,
+              clauseId: u.clause ? String(u.clause) : "",
+              active: u.active ?? true,
+              sectionId: u.section ? String(u.section) : "",
+              bodyText: u.custom_body_text || "",
+              saving: false,
+            }))
+          : [DEFAULT_GENERAL_ROW()]
+      );
     } catch {
       toast.error("Failed to load clause data");
     } finally {
@@ -576,6 +653,7 @@ export default function ClausesTab({ agreementId, sectionOptions = [], hasStruct
         active: state.active,
         section: state.sectionId ? parseInt(state.sectionId, 10) : null,
         custom_config: state.overrides,
+        custom_body_text: state.bodyText || "",
       };
 
       if (state.usageId) {
@@ -597,6 +675,65 @@ export default function ClausesTab({ agreementId, sectionOptions = [], hasStruct
     }
   };
 
+  const updateGeneralRow = (index, patch) =>
+    setGeneralRows((prev) => prev.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+
+  const handleGeneralSave = async (index) => {
+    const row = generalRows[index];
+    updateGeneralRow(index, { saving: true });
+    try {
+      if (!row.clauseId) {
+        if (row.usageId) {
+          await clauseUsagesAPI.delete(row.usageId);
+          setGeneralRows((prev) => {
+            const next = prev.filter((_, i) => i !== index);
+            return next.length ? next : [DEFAULT_GENERAL_ROW()];
+          });
+          toast.success("Clause removed");
+        } else {
+          updateGeneralRow(index, { saving: false });
+        }
+        return;
+      }
+      const payload = {
+        clause: parseInt(row.clauseId, 10),
+        active: row.active,
+        section: row.sectionId ? parseInt(row.sectionId, 10) : null,
+        custom_config: {},
+        custom_body_text: row.bodyText || "",
+      };
+      if (row.usageId) {
+        await clauseUsagesAPI.update(row.usageId, payload);
+        toast.success("Clause updated");
+      } else {
+        const res = await clauseUsagesAPI.create({ ...payload, agreement: parseInt(agreementId, 10) });
+        updateGeneralRow(index, { usageId: res.id });
+        toast.success("Clause added");
+      }
+      await loadData();
+    } catch (err) {
+      toast.error(err?.message || "Failed to save");
+      updateGeneralRow(index, { saving: false });
+    }
+  };
+
+  const handleGeneralRemove = async (index) => {
+    const row = generalRows[index];
+    if (row.usageId) {
+      try {
+        await clauseUsagesAPI.delete(row.usageId);
+        toast.success("Clause removed");
+      } catch (err) {
+        toast.error(err?.message || "Failed to remove");
+        return;
+      }
+    }
+    setGeneralRows((prev) => {
+      const next = prev.filter((_, i) => i !== index);
+      return next.length ? next : [DEFAULT_GENERAL_ROW()];
+    });
+  };
+
   if (loadingData) {
     return (
       <div className="flex justify-center py-12">
@@ -612,7 +749,7 @@ export default function ClausesTab({ agreementId, sectionOptions = [], hasStruct
         <div>
           <p className="font-medium text-blue-800">Clause templates seed this agreement's legal terms</p>
           <p className="text-blue-700 text-xs mt-0.5">
-            Select a master clause for each category — defaults are inherited automatically.
+            Select a master clause for each clause type — defaults are inherited from the library automatically.
             Expand override fields to customize specific terms for this agreement only.
           </p>
         </div>
@@ -642,6 +779,48 @@ export default function ClausesTab({ agreementId, sectionOptions = [], hasStruct
           onSave={() => handleSave(key)}
         />
       ))}
+
+      {/* ── General Clauses ─────────────────────────────────────────────── */}
+      <Card className="overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-3 border-b bg-gray-50 border-gray-100">
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-gray-100 text-gray-600">
+              <BookOpen className="w-4 h-4" />
+            </div>
+            <span className="text-sm font-semibold text-gray-700">General Clauses</span>
+            <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-gray-100 text-gray-500">
+              {generalRows.filter((r) => r.usageId).length} active
+            </span>
+          </div>
+        </div>
+        <div className="px-5 py-4 space-y-3">
+          {generalRows.map((row, index) => (
+            <GeneralClauseRow
+              key={row.usageId || `new-${index}`}
+              row={row}
+              index={index}
+              clauses={allClauses.filter((c) => c.clause_type === "GENERAL")}
+              sectionOptions={sectionOptions}
+              hasStructure={hasStructure}
+              onChange={(patch) => updateGeneralRow(index, patch)}
+              onSave={() => handleGeneralSave(index)}
+              onRemove={() => handleGeneralRemove(index)}
+            />
+          ))}
+          {allClauses.filter((c) => c.clause_type === "GENERAL").length === 0 && (
+            <p className="text-xs text-amber-600 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
+              No general clauses in the library yet. Create one in the Clause Library first.
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => setGeneralRows((prev) => [...prev, DEFAULT_GENERAL_ROW()])}
+            className="text-xs text-emerald-600 hover:text-emerald-700 font-medium"
+          >
+            + Add another general clause
+          </button>
+        </div>
+      </Card>
     </div>
   );
 }

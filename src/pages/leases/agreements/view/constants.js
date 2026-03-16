@@ -16,6 +16,7 @@ export const AGREEMENT_CREATE_TABS = [
   "Basic & Parties",
   "Property & Unit Allocation",
   "Financials",
+  "Collections & Rules",
   "Clauses",
   "Notes",
   "Documents",
@@ -92,9 +93,13 @@ export const LEASE_DOC_TYPE_OPTIONS = [
 
 export const statusColor = (status) => {
   if (status === "ACTIVE") return "emerald";
+  if (status === "READY_TO_ACTIVATE") return "teal";
+  if (status === "PENDING_APPROVAL") return "amber";
+  if (status === "AWAITING_WORKFLOW") return "orange";
   if (status === "PENDING") return "amber";
   if (status === "DRAFT") return "blue";
   if (status === "TERMINATED") return "red";
+  if (status === "EXPIRED") return "gray";
   return "gray";
 };
 

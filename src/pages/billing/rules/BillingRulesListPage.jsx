@@ -25,8 +25,6 @@ export default function BillingRulesListPage() {
   const columns = [
     { key: "rule_id", label: "Rule ID" },
     { key: "name", label: "Name" },
-    { key: "category", label: "Category" },
-    { key: "applies_to", label: "Applies To" },
     {
       key: "status",
       label: "Status",

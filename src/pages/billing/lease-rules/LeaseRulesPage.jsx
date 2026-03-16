@@ -55,7 +55,10 @@ function BillingForm({ form, setForm, disabled }) {
   return (
     <div className="space-y-4">
       <SectionHeader title="Billing Rules" />
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <p className="text-xs text-gray-400">
+        Late fee / grace period overdue charges are managed via Collections &amp; Rules (attached BillingRule).
+      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Select
           label="Invoice Generate Rule"
           value={form.invoice_generate_rule ?? ""}
@@ -63,48 +66,6 @@ function BillingForm({ form, setForm, disabled }) {
           options={INVOICE_RULE_OPTIONS}
           disabled={disabled}
         />
-        <Input
-          label="Grace Days"
-          type="number"
-          min={0}
-          value={form.grace_days ?? ""}
-          onChange={set("grace_days")}
-          readOnly={disabled}
-        />
-      </div>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Input
-          label="Late Fee Flat (₹)"
-          type="number"
-          step="0.01"
-          min={0}
-          value={form.late_fee_flat ?? ""}
-          onChange={set("late_fee_flat")}
-          placeholder="Optional"
-          readOnly={disabled}
-        />
-        <Input
-          label="Late Fee %"
-          type="number"
-          step="0.01"
-          min={0}
-          value={form.late_fee_percent ?? ""}
-          onChange={set("late_fee_percent")}
-          placeholder="Optional"
-          readOnly={disabled}
-        />
-        <Input
-          label="Interest Annual %"
-          type="number"
-          step="0.01"
-          min={0}
-          value={form.interest_annual_percent ?? ""}
-          onChange={set("interest_annual_percent")}
-          placeholder="Optional"
-          readOnly={disabled}
-        />
-      </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <ToggleField
           label="GST Applicable"
           checked={form.gst_applicable}
@@ -363,10 +324,6 @@ function ARRuleForm({ form, setForm, disabled }) {
 
 const EMPTY_BILLING = {
   invoice_generate_rule: "1ST_DAY_OF_MONTH",
-  grace_days: 7,
-  late_fee_flat: "",
-  late_fee_percent: "",
-  interest_annual_percent: "",
   gst_applicable: true,
   gst_rate: "18.00",
 };

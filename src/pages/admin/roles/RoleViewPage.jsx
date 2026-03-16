@@ -1,42 +1,57 @@
 import { useState, useEffect, useCallback } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { ShieldCheck, Key, Info, Loader2 } from "lucide-react";
-import { rolesAPI, permissionsAPI, rolePermissionsAPI } from "../../../services/api";
+import {
+  ShieldCheck, Info,
+  Building2, Users, FileCheck, TrendingUp, Receipt, CreditCard,
+  LayoutDashboard, GitMerge, FileText,
+  Eye, Plus, Pencil, Trash2, Check,
+} from "lucide-react";
+import { rolesAPI } from "../../../services/api";
 import { useUserManagementBasePath } from "../../../contexts/UserManagementContext";
 import PageHeader from "../../../components/ui/PageHeader";
 import Badge from "../../../components/ui/Badge";
+import Button from "../../../components/ui/Button";
 
-function groupPermissions(allPerms) {
-  const groups = {};
-  allPerms.forEach((p) => {
-    const parts = p.code.split(".");
-    const category = parts.length >= 2 ? parts[0] : "general";
-    if (!groups[category]) groups[category] = [];
-    groups[category].push(p);
-  });
-  return Object.entries(groups).sort(([a], [b]) => a.localeCompare(b));
-}
+const MODULE_DEFS = [
+  { key: "PROPERTY",    label: "Properties",           icon: Building2,     color: "emerald" },
+  { key: "TENANT",      label: "Tenant Setup",          icon: Users,         color: "blue" },
+  { key: "LEASE",       label: "Lease Management",      icon: FileCheck,     color: "purple" },
+  { key: "REVENUE",     label: "Rent Schedule & Revenue", icon: TrendingUp,  color: "amber" },
+  { key: "AR",          label: "Invoices & AR",         icon: Receipt,       color: "orange" },
+  { key: "COLLECTIONS", label: "Payments & Collections", icon: CreditCard,   color: "teal" },
+  { key: "DASHBOARD",   label: "Dashboard & Analytics", icon: LayoutDashboard, color: "indigo" },
+  { key: "APPROVALS",   label: "Approval Matrices",     icon: GitMerge,      color: "rose" },
+  { key: "DOCUMENTS",   label: "Documents",             icon: FileText,      color: "gray" },
+];
+
+const PERM_KEYS = ["can_view", "can_create", "can_edit", "can_delete", "can_approve"];
+const PERM_LABELS = { can_view: "View", can_create: "Create", can_edit: "Edit", can_delete: "Delete", can_approve: "Approve" };
+const PERM_ICONS = { can_view: Eye, can_create: Plus, can_edit: Pencil, can_delete: Trash2, can_approve: Check };
+
+const ICON_COLORS = {
+  emerald: "bg-emerald-50 text-emerald-600",
+  blue: "bg-blue-50 text-blue-600",
+  purple: "bg-purple-50 text-purple-600",
+  amber: "bg-amber-50 text-amber-600",
+  orange: "bg-orange-50 text-orange-600",
+  teal: "bg-teal-50 text-teal-600",
+  indigo: "bg-indigo-50 text-indigo-600",
+  rose: "bg-rose-50 text-rose-600",
+  gray: "bg-gray-100 text-gray-600",
+};
 
 export default function RoleViewPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const basePath = useUserManagementBasePath();
   const [role, setRole] = useState(null);
-  const [allPermissions, setAllPermissions] = useState([]);
-  const [rolePerms, setRolePerms] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [toggling, setToggling] = useState({});
 
-  const fetchAll = useCallback(async () => {
+  const fetchRole = useCallback(async () => {
     try {
-      const [roleData, permsData, rpData] = await Promise.all([
-        rolesAPI.get(id),
-        permissionsAPI.list(),
-        rolePermissionsAPI.list({ role_id: id }),
-      ]);
-      setRole(roleData);
-      setAllPermissions(permsData?.results || permsData || []);
-      setRolePerms(rpData?.results || rpData || []);
+      const data = await rolesAPI.get(id);
+      setRole(data);
     } catch {
       toast.error("Failed to load role details");
     } finally {
@@ -44,40 +59,7 @@ export default function RoleViewPage() {
     }
   }, [id]);
 
-  useEffect(() => { fetchAll(); }, [fetchAll]);
-
-  const assignedPermIds = new Set(rolePerms.map((rp) => rp.permission || rp.permission_id));
-
-  const handleToggle = async (permission) => {
-    const permId = permission.id;
-    const isAssigned = assignedPermIds.has(permId);
-    const key = `${permId}`;
-    setToggling((prev) => ({ ...prev, [key]: true }));
-
-    try {
-      if (isAssigned) {
-        const rp = rolePerms.find(
-          (r) => (r.permission || r.permission_id) === permId
-        );
-        if (rp) {
-          await rolePermissionsAPI.delete(rp.id);
-          setRolePerms((prev) => prev.filter((r) => r.id !== rp.id));
-          toast.success(`Removed: ${permission.code}`);
-        }
-      } else {
-        const created = await rolePermissionsAPI.create({
-          role: Number(id),
-          permission: permId,
-        });
-        setRolePerms((prev) => [...prev, created]);
-        toast.success(`Added: ${permission.code}`);
-      }
-    } catch (err) {
-      toast.error(err.message || "Failed to update permission");
-    } finally {
-      setToggling((prev) => ({ ...prev, [key]: false }));
-    }
-  };
+  useEffect(() => { fetchRole(); }, [fetchRole]);
 
   if (loading) {
     return (
@@ -89,13 +71,32 @@ export default function RoleViewPage() {
 
   if (!role) return <div className="text-center py-12 text-gray-500">Role not found</div>;
 
-  const grouped = groupPermissions(allPermissions);
-  const assignedCount = assignedPermIds.size;
-  const totalCount = allPermissions.length;
+  // Build a lookup from module key → permission object
+  const mpByModule = {};
+  (role.module_permissions || []).forEach((mp) => {
+    mpByModule[mp.module] = mp;
+  });
+
+  const activeModules = MODULE_DEFS.filter((def) => {
+    const mp = mpByModule[def.key];
+    return mp && PERM_KEYS.some((k) => mp[k]);
+  });
 
   return (
     <div>
-      <PageHeader title={role.name} subtitle="Manage Role Permissions" backTo={`${basePath}/roles`} />
+      <PageHeader
+        title={role.name}
+        subtitle="Role Permissions"
+        backTo={`${basePath}/roles`}
+        actions={
+          <Button
+            variant="secondary"
+            onClick={() => navigate(`${basePath}/roles/${id}/edit`)}
+          >
+            Edit Role
+          </Button>
+        }
+      />
 
       {/* Role Info */}
       <div className="border-l-2 border-emerald-500 pl-5 py-5 pr-5 mb-6 rounded-r-lg">
@@ -103,7 +104,7 @@ export default function RoleViewPage() {
           <ShieldCheck className="w-4 h-4 text-emerald-600" />
           <h4 className="text-sm font-semibold text-gray-700">Role Details</h4>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           <div>
             <p className="text-xs text-gray-500">Name</p>
             <p className="text-sm font-medium text-gray-800">{role.name}</p>
@@ -116,8 +117,17 @@ export default function RoleViewPage() {
             <p className="text-xs text-gray-500">Scope</p>
             <p className="text-sm text-gray-800">{role.scope_name || "—"}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div>
+            <p className="text-xs text-gray-500">Access</p>
+            <p className="text-sm text-gray-800">
+              {role.role_type === "ADMIN" ? "Full bypass (Admin)" : "Module permissions"}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
             {role.is_system && <Badge color="purple">System</Badge>}
+            <Badge color={role.status === "PUBLISHED" ? "emerald" : "amber"}>
+              {role.status || "DRAFT"}
+            </Badge>
             <Badge color={role.is_active !== false ? "emerald" : "red"}>
               {role.is_active !== false ? "Active" : "Inactive"}
             </Badge>
@@ -125,89 +135,88 @@ export default function RoleViewPage() {
         </div>
       </div>
 
-      {/* Permission summary bar */}
-      <div className="flex items-center gap-3 mb-6 bg-white border border-gray-200 rounded-xl px-5 py-3">
-        <Key className="w-4 h-4 text-amber-600" />
-        <p className="text-sm text-gray-700 font-medium">
-          {assignedCount} of {totalCount} permissions assigned
-        </p>
-        <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden max-w-xs">
-          <div
-            className="h-full bg-emerald-500 rounded-full transition-all"
-            style={{ width: totalCount > 0 ? `${(assignedCount / totalCount) * 100}%` : "0%" }}
-          />
-        </div>
-        <span className="text-xs text-gray-500">
-          {totalCount > 0 ? Math.round((assignedCount / totalCount) * 100) : 0}%
-        </span>
-      </div>
-
       {/* Info banner */}
-      <div className="flex items-start gap-2 mb-6 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3">
-        <Info className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
-        <p className="text-xs text-blue-700">
-          Toggle switches to grant or revoke permissions for this role. Changes take effect immediately.
-        </p>
-      </div>
+      {role.role_type === "ADMIN" ? (
+        <div className="flex items-start gap-2 mb-6 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+          <Info className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+          <p className="text-xs text-amber-700">
+            This is an <strong>Admin role</strong> — it bypasses all module permission checks and has unrestricted access to everything.
+          </p>
+        </div>
+      ) : (
+        <div className="flex items-start gap-2 mb-6 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3">
+          <Info className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
+          <p className="text-xs text-blue-700">
+            Module-level permissions for this role. To change them, edit the role.
+            Only <strong>Published</strong> roles can be assigned to users.
+          </p>
+        </div>
+      )}
 
-      {/* Permission groups */}
-      <div className="space-y-4">
-        {grouped.map(([category, perms]) => {
-          const catAssigned = perms.filter((p) => assignedPermIds.has(p.id)).length;
-          return (
-            <div key={category} className="bg-white border border-gray-200 rounded-xl overflow-hidden">
-              <div className="flex items-center gap-3 px-5 py-3 bg-gray-50 border-b border-gray-100">
-                <span className="w-7 h-7 rounded-lg bg-amber-50 flex items-center justify-center">
-                  <Key className="w-3.5 h-3.5 text-amber-600" />
-                </span>
-                <p className="text-sm font-semibold text-gray-800 capitalize">{category}</p>
-                <span className="text-xs text-gray-500 bg-white border border-gray-200 rounded-full px-2 py-0.5">
-                  {catAssigned}/{perms.length}
-                </span>
-              </div>
-              <div className="divide-y divide-gray-100">
-                {perms.map((perm) => {
-                  const isOn = assignedPermIds.has(perm.id);
-                  const isBusy = toggling[`${perm.id}`];
-                  return (
-                    <div
-                      key={perm.id}
-                      className="flex items-center gap-4 px-5 py-3 hover:bg-gray-50 transition-colors"
-                    >
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm text-gray-800 font-mono">{perm.code}</p>
-                        {perm.name && perm.name !== perm.code && (
-                          <p className="text-xs text-gray-500">{perm.name}</p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleToggle(perm)}
-                        disabled={isBusy}
-                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-1 ${
-                          isOn ? "bg-emerald-500" : "bg-gray-300"
-                        } ${isBusy ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
+      {/* Module permissions grid */}
+      {activeModules.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+          {MODULE_DEFS.map((def) => {
+            const mp = mpByModule[def.key];
+            const enabledPerms = mp ? PERM_KEYS.filter((k) => mp[k]) : [];
+            if (enabledPerms.length === 0) return null;
+            const Icon = def.icon;
+            const iconClass = ICON_COLORS[def.color] || "bg-gray-100 text-gray-500";
+            return (
+              <div key={def.key} className="bg-white border-2 border-emerald-200 rounded-xl p-4 shadow-sm">
+                <div className="flex items-center gap-3 mb-3">
+                  <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${iconClass}`}>
+                    <Icon style={{ width: "1.125rem", height: "1.125rem" }} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-gray-800">{def.label}</p>
+                  </div>
+                  <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-full px-2 py-0.5 shrink-0">
+                    {enabledPerms.length} perm{enabledPerms.length !== 1 ? "s" : ""}
+                  </span>
+                </div>
+                <div className="grid grid-cols-5 gap-1">
+                  {PERM_KEYS.map((k) => {
+                    const PIcon = PERM_ICONS[k];
+                    const on = mp?.[k];
+                    return (
+                      <div
+                        key={k}
+                        className={`flex flex-col items-center gap-1 py-2 px-1 rounded-lg border text-center ${
+                          on
+                            ? "bg-emerald-50 border-emerald-300 text-emerald-700"
+                            : "bg-gray-50 border-gray-100 text-gray-300"
+                        }`}
                       >
-                        {isBusy ? (
-                          <span className="absolute inset-0 flex items-center justify-center">
-                            <Loader2 className="w-3 h-3 text-white animate-spin" />
-                          </span>
-                        ) : (
-                          <span
-                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                              isOn ? "translate-x-6" : "translate-x-1"
-                            }`}
-                          />
-                        )}
-                      </button>
-                    </div>
-                  );
-                })}
+                        <PIcon className="w-3.5 h-3.5" />
+                        <span className="text-[10px] font-medium leading-none">{PERM_LABELS[k]}</span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Modules with no access */}
+      {MODULE_DEFS.filter((def) => !mpByModule[def.key] || PERM_KEYS.every((k) => !mpByModule[def.key][k])).length > 0 && (
+        <div className="mt-6">
+          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">No Access</p>
+          <div className="flex flex-wrap gap-2">
+            {MODULE_DEFS.filter((def) => !mpByModule[def.key] || PERM_KEYS.every((k) => !mpByModule[def.key][k])).map((def) => {
+              const Icon = def.icon;
+              return (
+                <div key={def.key} className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-lg px-3 py-1.5 text-gray-400">
+                  <Icon className="w-3.5 h-3.5" />
+                  <span className="text-xs">{def.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

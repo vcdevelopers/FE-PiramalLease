@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Plus, ShieldCheck, Search, Eye, ChevronDown, ChevronRight,
@@ -15,8 +15,6 @@ import ScopeFilterDropdown from "../../../components/ui/ScopeFilterDropdown";
 const ROLE_TYPE_COLOR = {
   ADMIN: "purple",
   BUSINESS: "blue",
-  TENANT: "amber",
-  READONLY: "gray",
 };
 
 const STATUS_COLOR = {
@@ -29,6 +27,7 @@ export default function RoleListPage() {
   const basePath = useUserManagementBasePath();
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [fetching, setFetching] = useState(false);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -36,17 +35,17 @@ export default function RoleListPage() {
   const [expandedId, setExpandedId] = useState(null);
   const [actioning, setActioning] = useState(null);
 
-  const loadRoles = () => {
-    setLoading(true);
+  const loadRoles = useCallback(() => {
+    setFetching(true);
     const params = {};
     if (scopeFilter) params.scope_id = scopeFilter;
     rolesAPI.list(params)
       .then((res) => { setData(res?.results || res || []); })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  };
+      .catch((err) => { toast.error(err?.message || "Failed to load roles"); })
+      .finally(() => { setLoading(false); setFetching(false); });
+  }, [scopeFilter]);
 
-  useEffect(() => { loadRoles(); }, [scopeFilter]);
+  useEffect(() => { loadRoles(); }, [loadRoles]);
 
   const filtered = data.filter((r) => {
     if (typeFilter && r.role_type !== typeFilter) return false;
@@ -101,7 +100,12 @@ export default function RoleListPage() {
   return (
     <div>
       {/* Filter bar */}
-      <div className="border-l-2 border-emerald-500 pl-5 py-3 pr-5 mb-6 rounded-r-lg">
+      <div className="border-l-2 border-emerald-500 pl-5 py-3 pr-5 mb-6 rounded-r-lg relative">
+        {fetching && (
+          <div className="absolute inset-0 bg-white/60 rounded-r-lg flex items-center justify-center z-10">
+            <div className="w-5 h-5 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[180px] max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
@@ -121,9 +125,7 @@ export default function RoleListPage() {
           >
             <option value="">All Types</option>
             <option value="ADMIN">Admin</option>
-            <option value="BUSINESS">Business</option>
-            <option value="TENANT">Tenant</option>
-            <option value="READONLY">Read Only</option>
+            <option value="BUSINESS">Custom</option>
           </select>
           <select
             value={statusFilter}
@@ -151,7 +153,6 @@ export default function RoleListPage() {
         <div className="space-y-3">
           {filtered.map((role) => {
             const isExpanded = expandedId === role.id;
-            const perms = role.permissions_list || [];
             const modulePerm = role.module_permissions || [];
 
             return (
@@ -187,9 +188,6 @@ export default function RoleListPage() {
                       {role.status || (role.is_active !== false ? "Active" : "Inactive")}
                     </Badge>
                     {role.is_system && <Badge color="purple">System</Badge>}
-                    <span className="text-xs text-gray-500 bg-gray-100 rounded-full px-2 py-0.5">
-                      {modulePerm.length || perms.length} perms
-                    </span>
 
                     <div className="flex items-center gap-1 ml-1" onClick={(e) => e.stopPropagation()}>
                       {role.status === "DRAFT" && (
@@ -252,7 +250,7 @@ export default function RoleListPage() {
                       </div>
                     )}
 
-                    {modulePerm.length > 0 ? (
+                    {modulePerm.length > 0 && (
                       <div>
                         <div className="flex items-center gap-2 mb-2">
                           <Key className="w-3.5 h-3.5 text-amber-600" />
@@ -277,23 +275,6 @@ export default function RoleListPage() {
                           })}
                         </div>
                       </div>
-                    ) : perms.length > 0 ? (
-                      <div>
-                        <div className="flex items-center gap-2 mb-2">
-                          <Key className="w-3.5 h-3.5 text-amber-600" />
-                          <p className="text-xs font-semibold text-gray-600 uppercase tracking-wider">Assigned Permissions</p>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {perms.map((code) => (
-                            <span key={code} className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-gray-200 rounded-lg text-xs text-gray-700 font-mono">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                              {code}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      <p className="text-sm text-gray-500 italic">No permissions assigned to this role.</p>
                     )}
 
                     <button

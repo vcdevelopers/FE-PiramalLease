@@ -187,9 +187,7 @@ export const rolesAPI = {
   duplicate: (id) =>
     apiRequest(`/api/v1/accounts/roles/${id}/duplicate/`, { method: "POST" }),
 };
-export const permissionsAPI = crud("/api/v1/accounts/permissions/");
 export const membershipsAPI = crud("/api/v1/accounts/memberships/");
-export const rolePermissionsAPI = crud("/api/v1/accounts/role-permissions/");
 export const userProfilesAPI = crud("/api/v1/accounts/user-profiles/");
 export const orgTreeAPI = {
   list: () => apiRequest("/api/v1/accounts/org-tree/"),
@@ -246,6 +244,11 @@ export const billingRulesAPI = {
   activate: (id) => apiRequest(`/api/v1/billing/billing-rules/${id}/activate/`, { method: "POST" }),
   deactivate: (id) => apiRequest(`/api/v1/billing/billing-rules/${id}/deactivate/`, { method: "POST" }),
   clone: (id) => apiRequest(`/api/v1/billing/billing-rules/${id}/clone/`, { method: "POST" }),
+  attachToAgreement: (id, agreementId, override) =>
+    apiRequest(`/api/v1/billing/billing-rules/${id}/attach-to-agreement/`, {
+      method: "POST",
+      body: JSON.stringify({ agreement_id: agreementId, ...(override ? { override } : {}) }),
+    }),
 };
 export const invoiceSchedulesAPI = {
   ...crud("/api/v1/billing/invoice-schedules/"),
@@ -437,6 +440,11 @@ export const disputeRulesAPI = {
   ...crud("/api/v1/billing/dispute-rules/"),
   activate: (id) => apiRequest(`/api/v1/billing/dispute-rules/${id}/activate/`, { method: "POST" }),
   deactivate: (id) => apiRequest(`/api/v1/billing/dispute-rules/${id}/deactivate/`, { method: "POST" }),
+  attachToAgreement: (id, agreementId, override) =>
+    apiRequest(`/api/v1/billing/dispute-rules/${id}/attach-to-agreement/`, {
+      method: "POST",
+      body: JSON.stringify({ agreement_id: agreementId, ...(override ? { override } : {}) }),
+    }),
   reorder: (order) =>
     apiRequest("/api/v1/billing/dispute-rules/reorder/", {
       method: "POST",
@@ -447,6 +455,11 @@ export const creditRulesAPI = {
   ...crud("/api/v1/billing/credit-rules/"),
   activate: (id) => apiRequest(`/api/v1/billing/credit-rules/${id}/activate/`, { method: "POST" }),
   deactivate: (id) => apiRequest(`/api/v1/billing/credit-rules/${id}/deactivate/`, { method: "POST" }),
+  attachToAgreement: (id, agreementId, override) =>
+    apiRequest(`/api/v1/billing/credit-rules/${id}/attach-to-agreement/`, {
+      method: "POST",
+      body: JSON.stringify({ agreement_id: agreementId, ...(override ? { override } : {}) }),
+    }),
 };
 export const arGlobalSettingsAPI = {
   list: () => apiRequest("/api/v1/billing/ar-global-settings/"),
@@ -558,12 +571,6 @@ const apiFormRequest = async (endpoint, method, formData) => {
 export const agreementsAPI = {
   ...crud("/api/v1/leases/agreements/"),
   terms: (id) => apiRequest(`/api/v1/leases/agreements/${id}/terms/`),
-  getClauseMappings: (id) => apiRequest(`/api/v1/leases/agreements/${id}/clause-mappings/`),
-  updateClauseMappings: (id, payload) =>
-    apiRequest(`/api/v1/leases/agreements/${id}/clause-mappings/`, {
-      method: "PATCH",
-      body: JSON.stringify(payload || { mappings: [] }),
-    }),
   pricingPreview: (id, payload) =>
     apiRequest(`/api/v1/leases/agreements/${id}/pricing-preview/`, {
       method: "POST",
@@ -577,6 +584,18 @@ export const agreementsAPI = {
   submit: (id) => apiRequest(`/api/v1/leases/agreements/${id}/submit/`, { method: "POST" }),
   activate: (id) => apiRequest(`/api/v1/leases/agreements/${id}/activate/`, { method: "POST" }),
   terminate: (id) => apiRequest(`/api/v1/leases/agreements/${id}/terminate/`, { method: "POST" }),
+  attachApprovalWorkflow: (id, payload) =>
+    apiRequest(`/api/v1/leases/agreements/${id}/attach-approval-workflow/`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  awaitingWorkflow: () => apiRequest("/api/v1/leases/agreements/awaiting-workflow/"),
+  availableApprovalWorkflows: (id) =>
+    apiRequest(`/api/v1/leases/agreements/${id}/available-approval-workflows/`),
+  availableArRuleTemplates: (id) =>
+    apiRequest(`/api/v1/leases/agreements/${id}/available-ar-rule-templates/`),
+  arRuleTemplatesForScope: () =>
+    apiRequest("/api/v1/leases/agreements/available-ar-rule-templates/"),
   byTenant: (tenantId) => apiRequest(`/api/v1/leases/agreements/by-tenant/?tenant_id=${tenantId}`),
   generatePdf: (id, sectionId) => {
     const scopeId = getActiveScopeId();

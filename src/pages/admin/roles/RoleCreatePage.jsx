@@ -253,27 +253,26 @@ function Step1({ form, setForm, scopes }) {
       </div>
 
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-2">Role Type *</label>
-        <div className="grid grid-cols-2 gap-3">
-          {[
-            { val: "ADMIN",    label: "Admin",     desc: "Full system access, manage users & settings" },
-            { val: "BUSINESS", label: "Business",  desc: "Operations team, day-to-day workflows" },
-            { val: "TENANT",   label: "Tenant",    desc: "Tenant-facing portal access only" },
-            { val: "READONLY", label: "Read Only", desc: "View-only across all permitted modules" },
-          ].map((t) => (
-            <button
-              key={t.val}
-              type="button"
-              onClick={() => setForm((p) => ({ ...p, role_type: t.val }))}
-              className={`flex flex-col items-start p-3 border-2 rounded-xl text-left transition-all ${
-                form.role_type === t.val ? "border-emerald-500 bg-emerald-50" : "border-gray-200 hover:border-gray-300"
-              }`}
-            >
-              <span className={`text-sm font-semibold ${form.role_type === t.val ? "text-emerald-700" : "text-gray-700"}`}>{t.label}</span>
-              <span className="text-xs text-gray-400 mt-0.5 leading-tight">{t.desc}</span>
-            </button>
-          ))}
-        </div>
+        <label className="block text-xs font-medium text-gray-600 mb-2">Admin Role</label>
+        <label className={`flex items-start gap-3 p-4 border-2 rounded-xl cursor-pointer transition-all ${
+          form.role_type === "ADMIN" ? "border-emerald-500 bg-emerald-50" : "border-gray-200 hover:border-gray-300"
+        }`}>
+          <input
+            type="checkbox"
+            checked={form.role_type === "ADMIN"}
+            onChange={(e) => setForm((p) => ({ ...p, role_type: e.target.checked ? "ADMIN" : "BUSINESS" }))}
+            className="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500"
+          />
+          <div>
+            <p className={`text-sm font-semibold ${form.role_type === "ADMIN" ? "text-emerald-700" : "text-gray-700"}`}>
+              Full access bypass
+            </p>
+            <p className="text-xs text-gray-400 mt-0.5 leading-snug">
+              Admin roles skip all module permission checks and have unrestricted access.
+              Leave unchecked to enforce module-level permissions below.
+            </p>
+          </div>
+        </label>
       </div>
 
       <div>
@@ -494,7 +493,7 @@ function Step3({ form, modulePerms }) {
           <p className="text-base font-bold text-gray-800">{form.name || "—"}</p>
           {form.code && <p className="text-sm font-mono text-gray-500 mt-0.5">Code: {form.code}</p>}
           <p className="text-xs text-gray-500 mt-0.5">
-            {form.role_type} role · {active.length} module{active.length !== 1 ? "s" : ""} with access
+            {form.role_type === "ADMIN" ? "Admin (full bypass)" : "Custom"} role · {active.length} module{active.length !== 1 ? "s" : ""} with access
             {form.approval_cap_amount ? ` · Cap ₹${Number(form.approval_cap_amount).toLocaleString("en-IN")}` : ""}
           </p>
           {form.description && <p className="text-sm text-gray-600 mt-1">{form.description}</p>}

@@ -1,24 +1,29 @@
 import { useState } from "react";
-import { CheckCircle2, Circle, Clock, XCircle, ChevronRight, FileText, Eye, Download, X, File, RefreshCw } from "lucide-react";
+import { CheckCircle2, Circle, Clock, XCircle, ChevronRight, FileText, Eye, Download, X, File, RefreshCw, GitMerge, AlertCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import Card from "../../../../../components/ui/Card";
 import Button from "../../../../../components/ui/Button";
 import Badge from "../../../../../components/ui/Badge";
 import { statusColor } from "../constants";
 import { agreementsAPI, leaseAmendmentsAPI } from "../../../../../services/api";
+import { useAuth } from "../../../../../contexts/AuthContext";
 
 const LIFECYCLE_STEPS = [
   { key: "DRAFT", label: "Draft", description: "Being prepared" },
-  { key: "PENDING", label: "Under Review", description: "Submitted for approval" },
+  { key: "AWAITING_WORKFLOW", label: "Awaiting Workflow", description: "Needs workflow assigned" },
+  { key: "PENDING_APPROVAL", label: "Under Review", description: "Approval in progress" },
+  { key: "READY_TO_ACTIVATE", label: "Ready", description: "All approvals complete" },
   { key: "ACTIVE", label: "Active", description: "Executed & running" },
   { key: "END", label: "Closed", description: "Expired or terminated" },
 ];
 
 const stepIndex = (status) => {
   if (status === "DRAFT") return 0;
-  if (status === "PENDING") return 1;
-  if (status === "ACTIVE") return 2;
-  if (status === "EXPIRED" || status === "TERMINATED") return 3;
+  if (status === "AWAITING_WORKFLOW") return 1;
+  if (status === "PENDING_APPROVAL") return 2;
+  if (status === "READY_TO_ACTIVATE") return 3;
+  if (status === "ACTIVE") return 4;
+  if (status === "EXPIRED" || status === "TERMINATED") return 5;
   return 0;
 };
 
@@ -66,7 +71,7 @@ function LifecyclePipeline({ status }) {
                 <p className="text-[10px] text-gray-400 text-center hidden sm:block">{step.description}</p>
               </div>
               {i < LIFECYCLE_STEPS.length - 1 && (
-                <ChevronRight className={`w-4 h-4 shrink-0 mx-0.5 ${isDone || isActive ? "text-emerald-400" : "text-gray-200"}`} />
+                <ChevronRight className={`w-3 h-3 shrink-0 mx-0 ${isDone || isActive ? "text-emerald-400" : "text-gray-200"}`} />
               )}
             </div>
           );
@@ -191,59 +196,12 @@ function SectionPdfItem({ section, agreementId, sectionIndex }) {
       {section.children?.length > 0 && (
         <div className="ml-6 mt-2 space-y-2">
           {section.children.map((child, childIdx) => (
-            <div key={child.id} className="flex items-center justify-between p-2 bg-white rounded border border-gray-100">
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-gray-400">
-                  {sectionIndex + 1}.{childIdx + 1}
-                </span>
-                <span className="text-sm text-gray-700">{child.name}</span>
-              </div>
-              <div className="flex gap-1">
-                <button
-                  onClick={async () => {
-                    setLoadingPreview(true);
-                    try {
-                      const html = await agreementsAPI.previewHtml(agreementId, child.id);
-                      setPreviewHtml(html);
-                      setShowPreview(true);
-                    } catch (err) {
-                      toast.error(err.message || "Failed to load preview");
-                    } finally {
-                      setLoadingPreview(false);
-                    }
-                  }}
-                  disabled={loadingPreview}
-                  className="text-xs px-2 py-1 text-blue-600 hover:text-blue-800 hover:underline"
-                >
-                  Preview
-                </button>
-                <button
-                  onClick={async () => {
-                    setLoadingPdf(true);
-                    try {
-                      const blob = await agreementsAPI.generatePdf(agreementId, child.id);
-                      const url = URL.createObjectURL(blob);
-                      const a = document.createElement("a");
-                      a.href = url;
-                      a.download = `${agreementId}_section_${child.id}.pdf`;
-                      document.body.appendChild(a);
-                      a.click();
-                      document.body.removeChild(a);
-                      URL.revokeObjectURL(url);
-                      toast.success("PDF downloaded successfully");
-                    } catch (err) {
-                      toast.error(err.message || "Failed to download PDF");
-                    } finally {
-                      setLoadingPdf(false);
-                    }
-                  }}
-                  disabled={loadingPdf}
-                  className="text-xs px-2 py-1 text-emerald-600 hover:text-emerald-800 hover:underline"
-                >
-                  PDF
-                </button>
-              </div>
-            </div>
+            <SectionPdfItem
+              key={child.id}
+              section={child}
+              agreementId={agreementId}
+              sectionIndex={childIdx}
+            />
           ))}
         </div>
       )}
@@ -359,12 +317,18 @@ export default function ReviewActionsTab({
   onActivate,
   onTerminate,
   onRefresh,
+  onAttachWorkflow,
 }) {
   const [loadingFullPdf, setLoadingFullPdf] = useState(false);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [fullPreviewHtml, setFullPreviewHtml] = useState(null);
   const [showFullPreview, setShowFullPreview] = useState(false);
   const [showRenewModal, setShowRenewModal] = useState(false);
+
+  const { user, activeModulePermissions } = useAuth();
+  const isAdmin = user?.is_superuser || user?.is_staff;
+  const approvalPerms = activeModulePermissions?.APPROVALS || {};
+  const canManageWorkflow = isAdmin || approvalPerms.can_approve === true || approvalPerms.can_edit === true;
 
   // Get sections from structure if available
   const sections = data?.structure?.sections || [];
@@ -469,6 +433,11 @@ export default function ReviewActionsTab({
           <Badge color={statusColor(data.status)}>{data.status}</Badge>
           <Badge color="blue">{data.agreement_type}</Badge>
           <span className="text-xs text-gray-500">Version v{data.version_number}</span>
+          {data.approval_rule_name && (
+            <span className="text-xs text-purple-700 bg-purple-50 border border-purple-200 rounded-full px-2.5 py-0.5">
+              Workflow: {data.approval_rule_name}
+            </span>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
@@ -504,7 +473,27 @@ export default function ReviewActionsTab({
               Submit for Review
             </Button>
           )}
-          {data.status === "PENDING" && (
+          {data.status === "AWAITING_WORKFLOW" && (
+            <>
+              <div className="w-full mb-2 p-3 bg-orange-50 border border-orange-200 rounded-xl flex items-start gap-2 text-orange-800 text-xs">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-orange-500" />
+                <div>
+                  <p className="font-semibold">No approval workflow assigned yet</p>
+                  <p className="mt-0.5 text-orange-700">
+                    {canManageWorkflow
+                      ? "Choose an approval template below to start the review process."
+                      : "An approvals manager needs to assign a workflow before this agreement can proceed."}
+                  </p>
+                </div>
+              </div>
+              {canManageWorkflow && (
+                <Button icon={GitMerge} onClick={onAttachWorkflow}>
+                  Assign Approval Workflow
+                </Button>
+              )}
+            </>
+          )}
+          {data.status === "READY_TO_ACTIVATE" && (
             <Button loading={updatingStatus} onClick={onActivate}>
               Activate
             </Button>

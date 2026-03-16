@@ -24,6 +24,16 @@ const APPLIES_OPTIONS = [
   { value: "ALL", label: "All" },
 ];
 
+const CLAUSE_TYPE_LABELS = {
+  GENERAL: "General",
+  TERMINATION: "Termination & Early Exit",
+  RENEWAL: "Renewal Option",
+  SUBLETTING: "Subletting & Signage",
+  EXCLUSIVITY: "Exclusivity & Non-Compete",
+  INSURANCE: "Insurance & Reinstatement",
+  DISPUTE: "Dispute Resolution",
+};
+
 export default function ClausesListPage() {
   const navigate = useNavigate();
   const [clauses, setClauses] = useState([]);
@@ -49,6 +59,7 @@ export default function ClausesListPage() {
     { key: "clause_id", label: "ID" },
     { key: "title", label: "Title" },
     { key: "category_name", label: "Category", render: (r) => r.category_name || r.category_detail?.name || "" },
+    { key: "clause_type", label: "Type", render: (r) => CLAUSE_TYPE_LABELS[r.clause_type] || r.clause_type || "—" },
     { key: "applies_to", label: "Applies To", render: (r) => <Badge color={r.applies_to === "ALL" ? "purple" : "blue"}>{r.applies_to}</Badge> },
     { key: "version", label: "Version", render: (r) => `v${r.current_version || 1}.${r.current_minor_version || 0}` },
     { key: "status", label: "Status", render: (r) => <Badge color={statusColor(r.status)}>{r.status}</Badge> },

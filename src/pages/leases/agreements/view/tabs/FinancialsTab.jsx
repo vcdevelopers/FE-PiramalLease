@@ -550,24 +550,25 @@ export default function FinancialsTab({
         </div>
       </div>
 
-      {/* Billing Rules & Taxes */}
+      {/* Invoice & Tax Setup */}
       <div className="border-l-2 border-emerald-500 pl-5 py-5 pr-5 rounded-r-lg">
-        <div className="flex items-center gap-2 mb-4">
+        <div className="flex items-center gap-2 mb-1">
           <Receipt className="w-4 h-4 text-emerald-600" />
-          <h4 className="text-sm font-semibold text-gray-700">Billing Rules & Taxes</h4>
+          <h4 className="text-sm font-semibold text-gray-700">Invoice & Tax Setup</h4>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <p className="text-xs text-gray-400 mb-4">
+          Invoice generation schedule and tax configuration. Overdue charge behaviour (grace period, late fee, interest) is managed via an attached Billing Rule in the Collections &amp; Rules tab.
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <Select label="Invoice Rule" value={form.invoice_generate_rule} onChange={set("invoice_generate_rule")} options={INVOICE_RULE_OPTIONS} />
-          <Input label="Grace Days" type="number" value={form.grace_days} onChange={set("grace_days")} />
-          <Input label="Late Fee Flat" type="number" step="0.01" value={form.late_fee_flat} onChange={set("late_fee_flat")} />
-          <Input label="Late Fee %" type="number" step="0.01" value={form.late_fee_percent} onChange={set("late_fee_percent")} />
-          <Input label="Interest Annual %" type="number" step="0.01" value={form.interest_annual_percent} onChange={set("interest_annual_percent")} />
-          <Input label="GST Rate" type="number" step="0.01" value={form.gst_rate} onChange={set("gst_rate")} />
+          <Input label="GST Rate (%)" type="number" step="0.01" value={form.gst_rate} onChange={set("gst_rate")} />
+          <div className="flex items-end">
+            <label className="flex items-center gap-2 text-sm text-gray-700 pb-0.5">
+              <input type="checkbox" checked={form.gst_applicable} onChange={toggle("gst_applicable")} className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500" />
+              GST applicable
+            </label>
+          </div>
         </div>
-        <label className="flex items-center gap-2 text-sm text-gray-700 mt-3">
-          <input type="checkbox" checked={form.gst_applicable} onChange={toggle("gst_applicable")} className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500" />
-          GST applicable
-        </label>
       </div>
 
       <div className="flex justify-end pt-2">

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useEffect, useState, useCallback } from "react";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
   agreementsAPI,
@@ -41,7 +41,9 @@ import TenantSetupTab from "./tabs/TenantSetupTab";
 import ApprovalsTab from "./tabs/ApprovalsTab";
 
 import Button from "../../../../components/ui/Button";
-import { CalendarPlus, FileText } from "lucide-react";
+import Modal from "../../../../components/ui/Modal";
+import Badge from "../../../../components/ui/Badge";
+import { CalendarPlus, FileText, GitMerge } from "lucide-react";
 
 const initialBasicForm = {
   lease_id: "",
@@ -84,10 +86,6 @@ const initialFinancialForm = {
   deposit_amount: "",
   deposit_months_equivalent: "",
   invoice_generate_rule: "1ST_DAY_OF_MONTH",
-  grace_days: "7",
-  late_fee_flat: "",
-  late_fee_percent: "",
-  interest_annual_percent: "",
   gst_applicable: true,
   gst_rate: "18",
 };
@@ -116,10 +114,27 @@ const flattenSections = (sections = [], parentPath = "") =>
     ];
   });
 
+const TAB_QUERY_MAP = {
+  "tenant-setup": 0,
+  "basic": 1,
+  "allocation": 2,
+  "financials": 3,
+  "clauses": 4,
+  "rules": 5,
+  "notes": 6,
+  "documents": 7,
+  "review": 8,
+  "approvals": 9,
+};
+
 export default function AgreementViewPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState(0);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(() => {
+    const tabParam = searchParams.get("tab");
+    return TAB_QUERY_MAP[tabParam] ?? 0;
+  });
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -168,6 +183,48 @@ export default function AgreementViewPage() {
   const [savingNote, setSavingNote] = useState(false);
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+
+  const [workflowModalOpen, setWorkflowModalOpen] = useState(false);
+  const [availableWorkflows, setAvailableWorkflows] = useState([]);
+  const [selectedWorkflow, setSelectedWorkflow] = useState("");
+  const [workflowsLoading, setWorkflowsLoading] = useState(false);
+  const [attachingWorkflow, setAttachingWorkflow] = useState(false);
+
+  const openWorkflowModal = useCallback(async () => {
+    setWorkflowModalOpen(true);
+    setSelectedWorkflow("");
+    setWorkflowsLoading(true);
+    try {
+      const res = await agreementsAPI.availableApprovalWorkflows(id);
+      setAvailableWorkflows(res?.results || res || []);
+    } catch (err) {
+      toast.error(err?.message || "Failed to load workflows");
+      setAvailableWorkflows([]);
+    } finally {
+      setWorkflowsLoading(false);
+    }
+  }, [id]);
+
+  const handleAttachWorkflow = async () => {
+    if (!selectedWorkflow) {
+      toast.error("Select a workflow first");
+      return;
+    }
+    setAttachingWorkflow(true);
+    try {
+      await agreementsAPI.attachApprovalWorkflow(id, {
+        approval_rule_id: parseInt(selectedWorkflow, 10),
+      });
+      toast.success("Approval workflow assigned");
+      setWorkflowModalOpen(false);
+      await fetchAgreement();
+    } catch (err) {
+      toast.error(err?.message || "Failed to assign workflow");
+    } finally {
+      setAttachingWorkflow(false);
+    }
+  };
+
   const fetchAgreement = async () => {
     setLoading(true);
     try {
@@ -222,10 +279,6 @@ export default function AgreementViewPage() {
       deposit_amount: agreement.deposit?.amount ?? "",
       deposit_months_equivalent: agreement.deposit?.months_equivalent ?? "",
       invoice_generate_rule: agreement.billing?.invoice_generate_rule || "1ST_DAY_OF_MONTH",
-      grace_days: agreement.billing?.grace_days ?? 7,
-      late_fee_flat: agreement.billing?.late_fee_flat ?? "",
-      late_fee_percent: agreement.billing?.late_fee_percent ?? "",
-      interest_annual_percent: agreement.billing?.interest_annual_percent ?? "",
       gst_applicable: agreement.billing?.gst_applicable ?? true,
       gst_rate: agreement.billing?.gst_rate ?? 18,
     });
@@ -383,6 +436,12 @@ export default function AgreementViewPage() {
   useEffect(() => {
     if (!data) return;
     hydrateForms(data);
+
+    if (searchParams.get("assign_workflow") === "1" && data.status === "AWAITING_WORKFLOW") {
+      openWorkflowModal();
+      searchParams.delete("assign_workflow");
+      setSearchParams(searchParams, { replace: true });
+    }
   }, [data]);
 
   useEffect(() => {
@@ -511,7 +570,6 @@ export default function AgreementViewPage() {
         }),
         escalation: cleanObject({
           template: financialForm.escalation_template ? parseInt(financialForm.escalation_template, 10) : null,
-          use_template_values: !!financialForm.escalation_template,
           escalation_type: financialForm.escalation_type,
           escalation_value: toNumberOrNull(financialForm.escalation_value),
           escalation_frequency_months: toNumberOrNull(financialForm.escalation_frequency_months) || 12,
@@ -526,10 +584,6 @@ export default function AgreementViewPage() {
         }),
         billing: cleanObject({
           invoice_generate_rule: financialForm.invoice_generate_rule,
-          grace_days: toNumberOrNull(financialForm.grace_days) || 7,
-          late_fee_flat: toNumberOrNull(financialForm.late_fee_flat),
-          late_fee_percent: toNumberOrNull(financialForm.late_fee_percent),
-          interest_annual_percent: toNumberOrNull(financialForm.interest_annual_percent),
           gst_applicable: !!financialForm.gst_applicable,
           gst_rate: toNumberOrNull(financialForm.gst_rate) || 18,
         }),
@@ -865,11 +919,12 @@ export default function AgreementViewPage() {
           onActivate={() => runStatusAction(agreementsAPI.activate, "Agreement activated")}
           onTerminate={() => runStatusAction(agreementsAPI.terminate, "Agreement terminated")}
           onRefresh={fetchAgreement}
+          onAttachWorkflow={openWorkflowModal}
         />
       )}
 
       {activeTab === 9 && (
-        <ApprovalsTab agreementId={id} />
+        <ApprovalsTab agreementId={id} agreement={data} />
       )}
 
       <AgreementTabPager
@@ -878,6 +933,75 @@ export default function AgreementViewPage() {
         onBack={goBack}
         onNext={goNext}
       />
+
+      <Modal
+        open={workflowModalOpen}
+        onClose={() => setWorkflowModalOpen(false)}
+        title="Assign Approval Workflow"
+      >
+        {workflowsLoading ? (
+          <div className="flex justify-center py-8">
+            <div className="w-6 h-6 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : availableWorkflows.length === 0 ? (
+          <div className="py-6 text-center">
+            <GitMerge className="w-10 h-10 text-gray-300 mx-auto mb-3" />
+            <p className="text-sm text-gray-500 font-medium">No approval workflows available</p>
+            <p className="text-xs text-gray-400 mt-1">Create an approval rule first in Approvals &gt; Rules.</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <p className="text-sm text-gray-600">
+              Select an approval workflow to assign to this agreement. Once assigned, the workflow steps will be created and approvers notified.
+            </p>
+            <div className="space-y-2">
+              {availableWorkflows.map((wf) => (
+                <label
+                  key={wf.id}
+                  className={`flex items-start gap-3 p-3 rounded-xl border-2 cursor-pointer transition-colors ${
+                    selectedWorkflow === String(wf.id)
+                      ? "border-emerald-500 bg-emerald-50"
+                      : "border-gray-200 hover:border-gray-300"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="workflow"
+                    value={wf.id}
+                    checked={selectedWorkflow === String(wf.id)}
+                    onChange={() => setSelectedWorkflow(String(wf.id))}
+                    className="mt-0.5 accent-emerald-600"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-gray-900">{wf.name}</p>
+                    {wf.description && (
+                      <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{wf.description}</p>
+                    )}
+                    <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                      <Badge color="blue">{wf.level_count ?? "?"} level(s)</Badge>
+                      {wf.overall_sla_hours != null && (
+                        <span className="text-xs text-gray-400">SLA: {wf.overall_sla_hours}h</span>
+                      )}
+                    </div>
+                  </div>
+                </label>
+              ))}
+            </div>
+            <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
+              <Button variant="secondary" onClick={() => setWorkflowModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                onClick={handleAttachWorkflow}
+                loading={attachingWorkflow}
+                disabled={!selectedWorkflow}
+              >
+                Assign Workflow
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

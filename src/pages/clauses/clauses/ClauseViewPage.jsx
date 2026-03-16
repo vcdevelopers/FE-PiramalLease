@@ -21,6 +21,16 @@ const TABS = ["Details", "Versions"];
 const statusColor = (s) =>
   s === "ACTIVE" ? "emerald" : s === "DRAFT" ? "amber" : s === "ARCHIVED" ? "gray" : "red";
 
+const CLAUSE_TYPE_LABELS = {
+  GENERAL: "General",
+  TERMINATION: "Termination & Early Exit",
+  RENEWAL: "Renewal Option",
+  SUBLETTING: "Subletting & Signage",
+  EXCLUSIVITY: "Exclusivity & Non-Compete",
+  INSURANCE: "Insurance & Reinstatement",
+  DISPUTE: "Dispute Resolution",
+};
+
 const normalizeRenewalCycle = (cycle, idx = 0) => {
   const yearsRaw = Number(cycle?.term_years ?? cycle?.termYears ?? 0);
   const monthsRaw = Number(cycle?.term_months ?? cycle?.termMonths ?? 0);
@@ -393,6 +403,7 @@ export default function ClauseViewPage() {
             <div className="flex items-center gap-2 mb-6">
               <Badge color={statusColor(data.status)}>{data.status}</Badge>
               <Badge color={data.applies_to === "ALL" ? "purple" : "blue"}>{data.applies_to}</Badge>
+              {data.clause_type && <Badge color="gray">{CLAUSE_TYPE_LABELS[data.clause_type] || data.clause_type}</Badge>}
               <span className="text-sm text-gray-400 ml-auto">v{data.current_version || 1}.{data.current_minor_version || 0}</span>
             </div>
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
@@ -400,6 +411,7 @@ export default function ClauseViewPage() {
                 ["Clause ID", data.clause_id],
                 ["Title", data.title],
                 ["Category", data.category_name || data.category_detail?.name],
+                ["Type", CLAUSE_TYPE_LABELS[data.clause_type] || data.clause_type || "—"],
                 ["Applies To", data.applies_to],
                 ["Status", data.status],
                 ["Version", `v${data.current_version || 1}.${data.current_minor_version || 0}`],

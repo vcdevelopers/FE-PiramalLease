@@ -185,7 +185,6 @@ export default function UserListPage() {
   const [search, setSearch] = useState("");
   const [scopeFilter, setScopeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [roleFilter, setRoleFilter] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("");
   const [selected, setSelected] = useState([]);
   const [showInvite, setShowInvite] = useState(false);
@@ -200,7 +199,6 @@ export default function UserListPage() {
       if (matched) params.scope_type = matched.scope_type;
     }
     if (statusFilter) params.status = statusFilter;
-    if (roleFilter) params.role = roleFilter;
     if (departmentFilter) params.department = departmentFilter;
 
     usersAPI
@@ -212,7 +210,7 @@ export default function UserListPage() {
 
   useEffect(() => {
     loadUsers();
-  }, [scopeFilter, statusFilter, roleFilter, departmentFilter]);
+  }, [scopeFilter, statusFilter, departmentFilter]);
 
   useEffect(() => {
     rolesAPI.list().then((res) => setRoles(res?.results || res || [])).catch(() => {});
@@ -346,7 +344,7 @@ export default function UserListPage() {
     },
   ];
 
-  const hasFilters = statusFilter || roleFilter || departmentFilter || scopeFilter;
+  const hasFilters = statusFilter || departmentFilter || scopeFilter;
 
   return (
     <div>
@@ -378,17 +376,6 @@ export default function UserListPage() {
             <option value="SUSPENDED">Suspended</option>
           </select>
 
-          <select
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-            className="px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
-          >
-            <option value="">All Roles</option>
-            {roles.map((r) => (
-              <option key={r.id} value={r.id}>{r.name}</option>
-            ))}
-          </select>
-
           <input
             type="text"
             placeholder="Department..."
@@ -400,7 +387,7 @@ export default function UserListPage() {
           {hasFilters && (
             <button
               type="button"
-              onClick={() => { setStatusFilter(""); setRoleFilter(""); setDepartmentFilter(""); setScopeFilter(""); }}
+              onClick={() => { setStatusFilter(""); setDepartmentFilter(""); setScopeFilter(""); }}
               className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600"
             >
               <RefreshCw className="w-3 h-3" /> Clear

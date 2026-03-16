@@ -1,9 +1,8 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { scopesAPI } from "../../../services/api";
 import PageHeader from "../../../components/ui/PageHeader";
-import Button from "../../../components/ui/Button";
 import Card from "../../../components/ui/Card";
 import DataTable from "../../../components/ui/DataTable";
 import Badge from "../../../components/ui/Badge";
@@ -27,10 +26,18 @@ export default function ScopeListPage() {
 
   return (
     <div>
-      <PageHeader title="Scopes" subtitle="Manage tenant scopes" backTo="/admin" actions={<Button icon={Plus} onClick={() => navigate("/admin/scopes/create")}>Create Scope</Button>} />
+      <PageHeader
+        title="Scopes"
+        subtitle="Scopes are auto-generated from organization, company, entity, and site setup."
+        backTo="/admin"
+      />
       <Card>
         {!loading && data.length === 0 ? (
-          <EmptyState icon={ShieldCheck} title="No scopes yet" actionLabel="Create Scope" onAction={() => navigate("/admin/scopes/create")} />
+          <EmptyState
+            icon={ShieldCheck}
+            title="No scopes yet"
+            description="Create an organization, company, entity, or site first. Their scopes will be created automatically."
+          />
         ) : (
           <DataTable columns={columns} data={data} loading={loading} onRowClick={(row) => navigate(`/admin/scopes/${row.id}`)} />
         )}

@@ -1,7 +1,7 @@
 import { Outlet, NavLink, useLocation } from "react-router-dom";
-import { Users, ShieldCheck, Key, Link2, PanelTopClose, PanelTopOpen } from "lucide-react";
+import { Users, ShieldCheck, Link2, PanelTopClose, PanelTopOpen } from "lucide-react";
 import { useState, useEffect } from "react";
-import { usersAPI, rolesAPI, permissionsAPI, membershipsAPI } from "../../services/api";
+import { usersAPI, rolesAPI, membershipsAPI } from "../../services/api";
 import { UserManagementContext } from "../../contexts/UserManagementContext";
 
 function getBasePath(path) {
@@ -9,17 +9,14 @@ function getBasePath(path) {
 }
 
 function getActiveTab(path, basePath) {
-  if (path.startsWith(`${basePath}/roles`) || path.startsWith(`${basePath}/permissions`)) return "roles";
+  if (path.startsWith(`${basePath}/roles`)) return "roles";
   if (path.startsWith(`${basePath}/memberships`)) return "memberships";
   return "users";
 }
 
 const getNav = (basePath) => ({
   users: [{ to: `${basePath}/users`, label: "All Users", icon: Users }],
-  roles: [
-    { to: `${basePath}/roles`, label: "Roles", icon: ShieldCheck },
-    { to: `${basePath}/permissions`, label: "Permissions", icon: Key },
-  ],
+  roles: [{ to: `${basePath}/roles`, label: "Roles", icon: ShieldCheck }],
   memberships: [{ to: `${basePath}/memberships`, label: "All Memberships", icon: Link2 }],
 });
 
@@ -38,15 +35,13 @@ export default function UserManagementLayout() {
     Promise.all([
       usersAPI.list().catch(() => []),
       rolesAPI.list().catch(() => []),
-      permissionsAPI.list().catch(() => []),
       membershipsAPI.list().catch(() => []),
-    ]).then(([users, roles, perms, memberships]) => {
+    ]).then(([users, roles, memberships]) => {
       const toCount = (x) =>
         Array.isArray(x) ? x.length : x?.count || (x?.results || []).length || 0;
       setStats({
         users: toCount(users),
         roles: toCount(roles),
-        permissions: toCount(perms),
         memberships: toCount(memberships),
       });
     }).catch(() => setStats(null));
@@ -64,11 +59,10 @@ export default function UserManagementLayout() {
 
       {/* Stats Widgets */}
       {stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6">
           {[
             { label: "Users", value: stats.users, icon: Users, bg: "bg-emerald-50", text: "text-emerald-600" },
             { label: "Roles", value: stats.roles, icon: ShieldCheck, bg: "bg-blue-50", text: "text-blue-600" },
-            { label: "Permissions", value: stats.permissions, icon: Key, bg: "bg-amber-50", text: "text-amber-600" },
             { label: "Memberships", value: stats.memberships, icon: Link2, bg: "bg-purple-50", text: "text-purple-600" },
           ].map((item) => {
             const Icon = item.icon;

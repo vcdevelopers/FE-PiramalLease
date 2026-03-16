@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CheckCircle2, XCircle, SkipForward, RefreshCw, Inbox, ExternalLink } from "lucide-react";
+import { CheckCircle2, XCircle, SkipForward, RefreshCw, Inbox, ExternalLink, Clock } from "lucide-react";
 import toast from "react-hot-toast";
 import Button from "../../components/ui/Button";
 import Badge from "../../components/ui/Badge";
-import { agreementApprovalsAPI, amendmentApprovalsAPI, documentApprovalsAPI } from "../../services/api";
+import { agreementApprovalsAPI, amendmentApprovalsAPI, documentApprovalsAPI, agreementsAPI } from "../../services/api";
 
 const STATUS_COLOR = { PENDING: "amber", APPROVED: "emerald", REJECTED: "red", SKIPPED: "gray" };
 
@@ -154,10 +154,14 @@ const STATUS_FILTERS = ["PENDING", "APPROVED", "REJECTED", "SKIPPED", ""];
 const TYPE_FILTERS = ["", "agreement", "amendment", "document"];
 
 export default function ApprovalsInboxPage() {
+  const navigate = useNavigate();
+  const [mainTab, setMainTab] = useState("approvals");
   const [steps, setSteps] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("PENDING");
   const [typeFilter, setTypeFilter] = useState("");
+  const [awaitingAgreements, setAwaitingAgreements] = useState([]);
+  const [awaitingLoading, setAwaitingLoading] = useState(false);
 
   const fetchSteps = async () => {
     setLoading(true);
@@ -180,80 +184,171 @@ export default function ApprovalsInboxPage() {
     }
   };
 
+  const fetchAwaitingWorkflow = async () => {
+    setAwaitingLoading(true);
+    try {
+      const res = await agreementsAPI.awaitingWorkflow();
+      setAwaitingAgreements(res?.results || res || []);
+    } catch (err) {
+      toast.error(err.message || "Failed to load agreements");
+      setAwaitingAgreements([]);
+    } finally {
+      setAwaitingLoading(false);
+    }
+  };
+
   useEffect(() => { fetchSteps(); }, [statusFilter]);
+  useEffect(() => {
+    if (mainTab === "awaiting-workflow") fetchAwaitingWorkflow();
+  }, [mainTab]);
 
   const filtered = typeFilter ? steps.filter((s) => s._type === typeFilter) : steps;
   const pendingCount = steps.filter((s) => s.status === "PENDING").length;
 
   return (
     <div>
-      {/* Filter bar */}
-      <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Status filters */}
-          {STATUS_FILTERS.map((s) => (
-            <button
-              key={s}
-              onClick={() => setStatusFilter(s)}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                statusFilter === s
-                  ? "bg-emerald-100 text-emerald-700 border border-emerald-300"
-                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-              }`}
-            >
-              {s || "All"}
-              {s === "PENDING" && pendingCount > 0 && (
-                <span className="ml-1.5 inline-flex items-center justify-center w-4 h-4 text-[10px] bg-amber-500 text-white rounded-full">
-                  {pendingCount}
-                </span>
-              )}
-            </button>
-          ))}
-
-          {/* Divider */}
-          <span className="w-px h-5 bg-gray-300 mx-1" />
-
-          {/* Type filters */}
-          {TYPE_FILTERS.map((t) => (
-            <button
-              key={t}
-              onClick={() => setTypeFilter(t)}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                typeFilter === t
-                  ? "bg-blue-100 text-blue-700 border border-blue-300"
-                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-              }`}
-            >
-              {t ? TYPE_CONFIG[t].label : "All Types"}
-            </button>
-          ))}
-        </div>
-        <Button variant="secondary" size="sm" icon={RefreshCw} onClick={fetchSteps} loading={loading}>
-          Refresh
-        </Button>
+      {/* Main tab switcher */}
+      <div className="flex gap-1 mb-5 bg-gray-100 p-1 rounded-xl w-fit">
+        <button
+          onClick={() => setMainTab("approvals")}
+          className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+            mainTab === "approvals" ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"
+          }`}
+        >
+          Approvals Inbox
+          {pendingCount > 0 && (
+            <span className="ml-2 inline-flex items-center justify-center w-5 h-5 text-[10px] bg-amber-500 text-white rounded-full">
+              {pendingCount}
+            </span>
+          )}
+        </button>
+        <button
+          onClick={() => setMainTab("awaiting-workflow")}
+          className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+            mainTab === "awaiting-workflow" ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"
+          }`}
+        >
+          Awaiting Workflow
+          {awaitingAgreements.length > 0 && (
+            <span className="ml-2 inline-flex items-center justify-center w-5 h-5 text-[10px] bg-blue-500 text-white rounded-full">
+              {awaitingAgreements.length}
+            </span>
+          )}
+        </button>
       </div>
 
-      {/* Content */}
-      {loading ? (
-        <div className="flex justify-center py-12">
-          <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 text-center">
-          <Inbox className="w-12 h-12 text-gray-300 mb-3" />
-          <p className="text-gray-500 font-medium">No approval steps found</p>
-          <p className="text-sm text-gray-400 mt-1">
-            {statusFilter === "PENDING"
-              ? "No pending approvals — you're all caught up."
-              : "No steps match the selected filters."}
-          </p>
+      {mainTab === "awaiting-workflow" ? (
+        <div>
+          <div className="flex justify-end mb-3">
+            <Button variant="secondary" size="sm" icon={RefreshCw} onClick={fetchAwaitingWorkflow} loading={awaitingLoading}>
+              Refresh
+            </Button>
+          </div>
+          {awaitingLoading ? (
+            <div className="flex justify-center py-12">
+              <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : awaitingAgreements.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <Clock className="w-12 h-12 text-gray-300 mb-3" />
+              <p className="text-gray-500 font-medium">No agreements awaiting workflow</p>
+              <p className="text-sm text-gray-400 mt-1">All submitted agreements have been assigned an approval workflow.</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {awaitingAgreements.map((agreement) => (
+                <div key={agreement.id} className="p-4 border border-blue-200 rounded-xl bg-blue-50 flex items-center justify-between gap-4 flex-wrap">
+                  <div>
+                    <div className="flex items-center gap-2 mb-1">
+                      <Badge color="blue">Awaiting Workflow</Badge>
+                      <span className="text-xs text-gray-500">{agreement.agreement_type}</span>
+                    </div>
+                    <p className="text-sm font-semibold text-gray-900">{agreement.lease_id}</p>
+                    <p className="text-xs text-gray-500 mt-0.5">{agreement.tenant_name || `Agreement #${agreement.id}`}</p>
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={() => navigate(`/leases/agreements/${agreement.id}?tab=review&assign_workflow=1`)}
+                  >
+                    Assign Workflow
+                    <ExternalLink className="w-3 h-3 ml-1" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       ) : (
-        <div className="space-y-3">
-          {filtered.map((step) => (
-            <InboxRow key={`${step._type}-${step.id}`} step={step} onRefresh={fetchSteps} />
-          ))}
-        </div>
+        <>
+          {/* Filter bar */}
+          <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
+            <div className="flex items-center gap-2 flex-wrap">
+              {/* Status filters */}
+              {STATUS_FILTERS.map((s) => (
+                <button
+                  key={s}
+                  onClick={() => setStatusFilter(s)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                    statusFilter === s
+                      ? "bg-emerald-100 text-emerald-700 border border-emerald-300"
+                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                  }`}
+                >
+                  {s || "All"}
+                  {s === "PENDING" && pendingCount > 0 && (
+                    <span className="ml-1.5 inline-flex items-center justify-center w-4 h-4 text-[10px] bg-amber-500 text-white rounded-full">
+                      {pendingCount}
+                    </span>
+                  )}
+                </button>
+              ))}
+
+              {/* Divider */}
+              <span className="w-px h-5 bg-gray-300 mx-1" />
+
+              {/* Type filters */}
+              {TYPE_FILTERS.map((t) => (
+                <button
+                  key={t}
+                  onClick={() => setTypeFilter(t)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                    typeFilter === t
+                      ? "bg-blue-100 text-blue-700 border border-blue-300"
+                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                  }`}
+                >
+                  {t ? TYPE_CONFIG[t].label : "All Types"}
+                </button>
+              ))}
+            </div>
+            <Button variant="secondary" size="sm" icon={RefreshCw} onClick={fetchSteps} loading={loading}>
+              Refresh
+            </Button>
+          </div>
+
+          {/* Content */}
+          {loading ? (
+            <div className="flex justify-center py-12">
+              <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <Inbox className="w-12 h-12 text-gray-300 mb-3" />
+              <p className="text-gray-500 font-medium">No approval steps found</p>
+              <p className="text-sm text-gray-400 mt-1">
+                {statusFilter === "PENDING"
+                  ? "No pending approvals — you're all caught up."
+                  : "No steps match the selected filters."}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filtered.map((step) => (
+                <InboxRow key={`${step._type}-${step.id}`} step={step} onRefresh={fetchSteps} />
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

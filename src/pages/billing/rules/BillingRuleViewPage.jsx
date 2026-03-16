@@ -104,8 +104,6 @@ export default function BillingRuleViewPage() {
           <dl className="grid grid-cols-2 gap-4 text-sm">
             <div><dt className="text-gray-500">Rule ID</dt><dd>{data.rule_id}</dd></div>
             <div><dt className="text-gray-500">Status</dt><dd><Badge color={data.status === "ACTIVE" ? "emerald" : "gray"}>{data.status}</Badge></dd></div>
-            <div><dt className="text-gray-500">Category</dt><dd>{data.category}</dd></div>
-            <div><dt className="text-gray-500">Applies To</dt><dd>{data.applies_to}</dd></div>
             {data.description && <div className="col-span-2"><dt className="text-gray-500">Description</dt><dd>{data.description}</dd></div>}
           </dl>
         </div>
@@ -124,10 +122,9 @@ export default function BillingRuleViewPage() {
         <div className="border-t pt-4">
           <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-3">Trigger</p>
           <dl className="grid grid-cols-2 gap-4 text-sm">
-            <div><dt className="text-gray-500">Trigger Event</dt><dd>{data.trigger_event?.replace(/_/g, " ")}</dd></div>
+            <div><dt className="text-gray-500">Trigger Event</dt><dd>When Invoice is Overdue</dd></div>
             <div><dt className="text-gray-500">Grace Period</dt><dd>{data.grace_period_days ?? 0} days</dd></div>
             <div><dt className="text-gray-500">Trigger Mode</dt><dd>{data.trigger_mode}</dd></div>
-            {data.gl_code && <div><dt className="text-gray-500">GL Code</dt><dd className="font-mono text-xs">{data.gl_code}</dd></div>}
           </dl>
         </div>
       </Card>

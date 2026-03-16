@@ -4,10 +4,15 @@ import toast from "react-hot-toast";
 import {
   agreementsAPI,
   allocationsAPI,
+  arGlobalSettingsAPI,
+  billingRulesAPI,
+  creditRulesAPI,
+  disputeRulesAPI,
   escalationTemplatesAPI,
   leaseAvailabilityAPI,
   leaseNotesAPI,
   leaseDocumentsAPI,
+  leaseRulesAPI,
   sitesAPI,
   tenantCompaniesAPI,
   agreementStructuresAPI,
@@ -37,6 +42,7 @@ import ClausesTab from "../view/tabs/ClausesTab";
 import NotesTab from "../view/tabs/NotesTab";
 import DocumentsTab from "../view/tabs/DocumentsTab";
 import ReviewActionsTab from "../view/tabs/ReviewActionsTab";
+import CollectionsRulesStep from "./CollectionsRulesStep";
 
 const initialBasicForm = {
   lease_id: "",
@@ -79,10 +85,6 @@ const initialFinancialForm = {
   deposit_amount: "",
   deposit_months_equivalent: "",
   invoice_generate_rule: "1ST_DAY_OF_MONTH",
-  grace_days: "7",
-  late_fee_flat: "",
-  late_fee_percent: "",
-  interest_annual_percent: "",
   gst_applicable: true,
   gst_rate: "18",
 };
@@ -110,6 +112,11 @@ const flattenSections = (sections = [], parentPath = "") =>
       ...flattenSections(section.children || [], pathLabel),
     ];
   });
+
+// Tabs up to and including this index are accessible before the agreement is
+// created. Tab 4 (Collections & Rules) lets users pre-select rule templates
+// that are then included in the create payload when Basic & Parties is saved.
+const PRECREATE_ACCESSIBLE_MAX_TAB = 4;
 
 export default function AgreementCreatePage() {
   const navigate = useNavigate();
@@ -148,6 +155,115 @@ export default function AgreementCreatePage() {
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
+  // Collections & Rules step — scope-level templates (no agreement ID needed)
+  const [collectionsTemplates, setCollectionsTemplates] = useState(null);
+  const [collectionsLoading, setCollectionsLoading] = useState(false);
+  const [selectedBillingId, setSelectedBillingId] = useState("");
+  const [selectedDisputeId, setSelectedDisputeId] = useState("");
+  const [selectedCreditId, setSelectedCreditId] = useState("");
+  // Override forms — null means no template selected; non-null = editable copy of template values
+  const [billingOverrideForm, setBillingOverrideForm] = useState(null);
+  const [disputeOverrideForm, setDisputeOverrideForm] = useState(null);
+  const [creditOverrideForm, setCreditOverrideForm] = useState(null);
+  const [savingCollections, setSavingCollections] = useState(false);
+  // Agreement-level attached rules (fetched after agreement exists)
+  const [attachedRules, setAttachedRules] = useState({});
+
+  // AR policy form — initialized from ARGlobalSettings on mount, editable in the step
+  const AR_RULES_DEFAULTS = {
+    dispute_hold: false,
+    stop_interest_on_dispute: true,
+    stop_reminders_on_dispute: true,
+    credit_note_allowed: true,
+    credit_note_requires_approval: true,
+    max_credit_note_percent: "",
+    auto_reminder_enabled: true,
+    reminder_days_before_due: 7,
+    reminder_days_after_due: 7,
+    escalation_days: 30,
+  };
+  const [createARRulesForm, setCreateARRulesForm] = useState(AR_RULES_DEFAULTS);
+
+  const fetchCollectionsTemplates = async () => {
+    setCollectionsLoading(true);
+    try {
+      const res = await agreementsAPI.arRuleTemplatesForScope();
+      setCollectionsTemplates(res);
+    } catch { /* silent */ }
+    finally { setCollectionsLoading(false); }
+  };
+
+  const fetchAttachedRules = async () => {
+    if (!agreementId) return;
+    try {
+      const res = await agreementsAPI.availableArRuleTemplates(agreementId);
+      setAttachedRules(res.attached || {});
+      // Refresh templates too (scope may have changed between steps)
+      setCollectionsTemplates({
+        billing_templates: res.billing_templates,
+        dispute_templates: res.dispute_templates,
+        credit_templates: res.credit_templates,
+      });
+    } catch { /* silent */ }
+  };
+
+  const fetchAgreementARRules = async () => {
+    if (!agreementId) return;
+    try {
+      const res = await leaseRulesAPI.get(agreementId);
+      const arRules = res?.ar_rules;
+      if (!arRules) return;
+      setCreateARRulesForm((prev) => ({
+        ...prev,
+        ...arRules,
+        max_credit_note_percent:
+          arRules.max_credit_note_percent == null ? "" : arRules.max_credit_note_percent,
+      }));
+    } catch { /* silent */ }
+  };
+
+  const handleSaveCollections = async () => {
+    setSavingCollections(true);
+    try {
+      if (agreementId) {
+        // Agreement already exists — use attach API (detach+replace if needed), passing override values
+        const applyRule = async (api, newTemplateId, existing, overrideForm) => {
+          if (!newTemplateId) return; // "" = no change
+          if (existing) await api.delete(existing.id);
+          await api.attachToAgreement(parseInt(newTemplateId, 10), agreementId, overrideForm || undefined);
+        };
+        await applyRule(billingRulesAPI, selectedBillingId, attachedRules.billing, billingOverrideForm);
+        await applyRule(disputeRulesAPI, selectedDisputeId, attachedRules.dispute, disputeOverrideForm);
+        await applyRule(creditRulesAPI, selectedCreditId, attachedRules.credit, creditOverrideForm);
+        await leaseRulesAPI.update(agreementId, {
+          ar_rules: {
+            ...createARRulesForm,
+            max_credit_note_percent:
+              createARRulesForm.max_credit_note_percent === ""
+                ? null
+                : createARRulesForm.max_credit_note_percent,
+          },
+        });
+        await fetchAttachedRules();
+        await fetchAgreementARRules();
+        toast.success("Collections & Rules saved");
+        // Clear selections now that they are persisted on the agreement
+        setSelectedBillingId("");
+        setSelectedDisputeId("");
+        setSelectedCreditId("");
+        goNext(agreementId);
+      } else {
+        // Pre-creation: keep selections in state — handleSubmit will include them
+        // in the create payload when the user saves Basic & Parties
+        toast.success("Rule selections saved — complete Basic & Parties to create the agreement");
+      }
+    } catch (err) {
+      toast.error(err.message || "Failed to save rule selections");
+    } finally {
+      setSavingCollections(false);
+    }
+  };
+
   useEffect(() => {
     sitesAPI.list().then((r) => setSites(r?.results || r || [])).catch(() => setSites([]));
     tenantCompaniesAPI.list().then((r) => setTenants(r?.results || r || [])).catch(() => setTenants([]));
@@ -157,15 +273,49 @@ export default function AgreementCreatePage() {
       .catch(() => setTemplates([]));
     agreementStructuresAPI
       .list()
-      .then((r) => setStructures(r?.results || r || []))
+      .then((r) => {
+        const list = r?.results || r || [];
+        setStructures(list);
+        const def = list.find((s) => s.is_default);
+        if (def) {
+          setBasicForm((prev) => prev.structure ? prev : { ...prev, structure: String(def.id) });
+        }
+      })
       .catch(() => setStructures([]));
+    // Seed AR policy defaults from scope ARGlobalSettings
+    arGlobalSettingsAPI.list()
+      .then((res) => {
+        const gs = (res?.results || res)?.[0];
+        if (gs) {
+          setCreateARRulesForm((prev) => ({
+            ...prev,
+            dispute_hold: gs.default_dispute_hold_collection ?? prev.dispute_hold,
+            stop_interest_on_dispute: gs.default_stop_interest_on_dispute ?? prev.stop_interest_on_dispute,
+            stop_reminders_on_dispute: gs.default_stop_reminders_on_dispute ?? prev.stop_reminders_on_dispute,
+            credit_note_requires_approval: gs.credit_note_requires_approval ?? prev.credit_note_requires_approval,
+          }));
+        }
+      })
+      .catch(() => { /* keep model defaults */ });
   }, []);
 
   useEffect(() => {
+    // Tab 4 (Collections & Rules): always fetch scope templates; also fetch
+    // attached rules when agreement already exists
+    if (activeTab === 4) {
+      fetchCollectionsTemplates();
+      if (agreementId) {
+        fetchAttachedRules();
+        fetchAgreementARRules();
+      }
+      return;
+    }
     if (!agreementId) return;
     if (activeTab === 2) fetchAllocationsAndUnits();
-    if (activeTab === 5) fetchNotes();
-    if (activeTab === 6) fetchDocuments();
+    if (activeTab === 6) fetchNotes();
+    if (activeTab === 7) fetchDocuments();
+    // Tab 8 (Review): refresh attached rules summary
+    if (activeTab === 8 && agreementId) fetchAttachedRules();
   }, [activeTab, agreementId, data?.site, basicForm.site]);
 
   useEffect(() => {
@@ -181,6 +331,53 @@ export default function AgreementCreatePage() {
     if (!derived) return;
     setFinancialForm((prev) => ({ ...prev, ...derived }));
   }, [financialForm.escalation_template, templates]);
+
+  // Seed override forms from the selected template whenever the selection or template list changes
+  useEffect(() => {
+    if (!selectedBillingId || !collectionsTemplates) { setBillingOverrideForm(null); return; }
+    const tmpl = collectionsTemplates.billing_templates?.find((t) => String(t.id) === String(selectedBillingId));
+    if (!tmpl) { setBillingOverrideForm(null); return; }
+    setBillingOverrideForm({
+      name: tmpl.name,
+      charge_type: tmpl.charge_type,
+      calculation_method: tmpl.calculation_method,
+      rate: tmpl.rate ?? "",
+      amount: tmpl.amount ?? "",
+      max_cap_amount: tmpl.max_cap_amount ?? "",
+      grace_period_days: tmpl.grace_period_days ?? 0,
+      trigger_mode: tmpl.trigger_mode,
+    });
+  }, [selectedBillingId, collectionsTemplates]);
+
+  useEffect(() => {
+    if (!selectedDisputeId || !collectionsTemplates) { setDisputeOverrideForm(null); return; }
+    const tmpl = collectionsTemplates.dispute_templates?.find((t) => String(t.id) === String(selectedDisputeId));
+    if (!tmpl) { setDisputeOverrideForm(null); return; }
+    setDisputeOverrideForm({
+      name: tmpl.name,
+      condition_type: tmpl.condition_type,
+      operator: tmpl.operator,
+      threshold_value: tmpl.threshold_value ?? "",
+      action_description: tmpl.action_description ?? "",
+      route_to_role: tmpl.route_to_role ?? "",
+      trigger_mode: tmpl.trigger_mode,
+    });
+  }, [selectedDisputeId, collectionsTemplates]);
+
+  useEffect(() => {
+    if (!selectedCreditId || !collectionsTemplates) { setCreditOverrideForm(null); return; }
+    const tmpl = collectionsTemplates.credit_templates?.find((t) => String(t.id) === String(selectedCreditId));
+    if (!tmpl) { setCreditOverrideForm(null); return; }
+    setCreditOverrideForm({
+      name: tmpl.name,
+      trigger_type: tmpl.trigger_type,
+      trigger_mode: tmpl.trigger_mode,
+      variance_threshold: tmpl.variance_threshold ?? "",
+      variance_basis: tmpl.variance_basis,
+      max_credit_amount: tmpl.max_credit_amount ?? "",
+      auto_approve: !!tmpl.auto_approve,
+    });
+  }, [selectedCreditId, collectionsTemplates]);
 
   useEffect(() => {
     if (activeTab !== 3 || !agreementId) return;
@@ -269,10 +466,6 @@ export default function AgreementCreatePage() {
       deposit_amount: agreement.deposit?.amount ?? "",
       deposit_months_equivalent: agreement.deposit?.months_equivalent ?? "",
       invoice_generate_rule: agreement.billing?.invoice_generate_rule || "1ST_DAY_OF_MONTH",
-      grace_days: agreement.billing?.grace_days ?? 7,
-      late_fee_flat: agreement.billing?.late_fee_flat ?? "",
-      late_fee_percent: agreement.billing?.late_fee_percent ?? "",
-      interest_annual_percent: agreement.billing?.interest_annual_percent ?? "",
       gst_applicable: agreement.billing?.gst_applicable ?? true,
       gst_rate: agreement.billing?.gst_rate ?? 18,
     });
@@ -369,14 +562,15 @@ export default function AgreementCreatePage() {
 
   const goBack = () => setActiveTab((prev) => Math.max(prev - 1, 0));
   const goNext = (targetAgreementId = agreementId) => {
-    if (!targetAgreementId) {
+    const nextTab = Math.min(activeTab + 1, AGREEMENT_CREATE_TABS.length - 1);
+    if (nextTab > PRECREATE_ACCESSIBLE_MAX_TAB && !targetAgreementId) {
       toast.error("Save Basic & Parties first");
       return;
     }
-    setActiveTab((prev) => Math.min(prev + 1, AGREEMENT_CREATE_TABS.length - 1));
+    setActiveTab(nextTab);
   };
   const goToTab = (tabIndex) => {
-    if (tabIndex > 1 && !agreementId) {
+    if (tabIndex > PRECREATE_ACCESSIBLE_MAX_TAB && !agreementId) {
       toast.error("Create agreement in Basic & Parties first");
       return;
     }
@@ -410,7 +604,26 @@ export default function AgreementCreatePage() {
         await agreementsAPI.update(currentId, payload);
         toast.success("Basic details updated");
       } else {
-        const created = await agreementsAPI.create({ ...payload, status: "DRAFT" });
+        // Include pre-selected rule template IDs and AR policy so the serializer
+        // atomically attaches templates and creates the ARRule at creation time
+        const createPayload = { ...payload, status: "DRAFT" };
+        if (selectedBillingId) {
+          createPayload.selected_billing_rule_id = parseInt(selectedBillingId, 10);
+          if (billingOverrideForm) createPayload.billing_rule_override = billingOverrideForm;
+        }
+        if (selectedDisputeId) {
+          createPayload.selected_dispute_rule_id = parseInt(selectedDisputeId, 10);
+          if (disputeOverrideForm) createPayload.dispute_rule_override = disputeOverrideForm;
+        }
+        if (selectedCreditId) {
+          createPayload.selected_credit_rule_id = parseInt(selectedCreditId, 10);
+          if (creditOverrideForm) createPayload.credit_rule_override = creditOverrideForm;
+        }
+        createPayload.ar_rules = {
+          ...createARRulesForm,
+          max_credit_note_percent: createARRulesForm.max_credit_note_percent === "" ? null : createARRulesForm.max_credit_note_percent,
+        };
+        const created = await agreementsAPI.create(createPayload);
         currentId = created.id;
         setAgreementId(created.id);
         toast.success("Draft agreement created");
@@ -453,7 +666,6 @@ export default function AgreementCreatePage() {
         }),
         escalation: cleanObject({
           template: financialForm.escalation_template ? parseInt(financialForm.escalation_template, 10) : null,
-          use_template_values: !!financialForm.escalation_template,
           escalation_type: financialForm.escalation_type,
           escalation_value: toNumberOrNull(financialForm.escalation_value),
           escalation_frequency_months: toNumberOrNull(financialForm.escalation_frequency_months) || 12,
@@ -468,10 +680,6 @@ export default function AgreementCreatePage() {
         }),
         billing: cleanObject({
           invoice_generate_rule: financialForm.invoice_generate_rule,
-          grace_days: toNumberOrNull(financialForm.grace_days) || 7,
-          late_fee_flat: toNumberOrNull(financialForm.late_fee_flat),
-          late_fee_percent: toNumberOrNull(financialForm.late_fee_percent),
-          interest_annual_percent: toNumberOrNull(financialForm.interest_annual_percent),
           gst_applicable: !!financialForm.gst_applicable,
           gst_rate: toNumberOrNull(financialForm.gst_rate) || 18,
         }),
@@ -678,7 +886,9 @@ export default function AgreementCreatePage() {
       />
       <AgreementTabsNav activeTab={activeTab} onChange={goToTab} tabs={AGREEMENT_CREATE_TABS} />
 
-      {activeTab > 1 && !agreementId ? (
+      {/* Tabs up to PRECREATE_ACCESSIBLE_MAX_TAB are accessible before creation.
+          All tabs beyond that threshold require an existing agreement. */}
+      {activeTab > PRECREATE_ACCESSIBLE_MAX_TAB && !agreementId ? (
         <Card className="p-6 max-w-3xl">
           <p className="text-sm text-gray-700">
             Create the agreement first in <strong>Basic & Parties</strong>. This generates a draft and enables all
@@ -745,7 +955,32 @@ export default function AgreementCreatePage() {
             />
           )}
 
+          {/* Tab 4 — Collections & Rules (primary selection step) */}
           {activeTab === 4 && (
+            <CollectionsRulesStep
+              templates={collectionsTemplates}
+              selectedBillingId={selectedBillingId}
+              selectedDisputeId={selectedDisputeId}
+              selectedCreditId={selectedCreditId}
+              onBillingChange={setSelectedBillingId}
+              onDisputeChange={setSelectedDisputeId}
+              onCreditChange={setSelectedCreditId}
+              billingOverrideForm={billingOverrideForm}
+              disputeOverrideForm={disputeOverrideForm}
+              creditOverrideForm={creditOverrideForm}
+              onBillingOverrideChange={setBillingOverrideForm}
+              onDisputeOverrideChange={setDisputeOverrideForm}
+              onCreditOverrideChange={setCreditOverrideForm}
+              attached={attachedRules}
+              arRulesForm={createARRulesForm}
+              onArRulesChange={setCreateARRulesForm}
+              loading={collectionsLoading}
+              saving={savingCollections}
+              onSave={handleSaveCollections}
+            />
+          )}
+
+          {activeTab === 5 && (
             <ClausesTab
               agreementId={agreementId}
               sectionOptions={sectionOptions}
@@ -753,7 +988,7 @@ export default function AgreementCreatePage() {
             />
           )}
 
-          {activeTab === 5 && (
+          {activeTab === 6 && (
             <NotesTab
               noteText={noteText}
               setNoteText={setNoteText}
@@ -765,7 +1000,7 @@ export default function AgreementCreatePage() {
             />
           )}
 
-          {activeTab === 6 && (
+          {activeTab === 7 && (
             <DocumentsTab
               form={docForm}
               setForm={setDocForm}
@@ -777,15 +1012,150 @@ export default function AgreementCreatePage() {
             />
           )}
 
-          {activeTab === 7 && (
-            <ReviewActionsTab
-              data={data || { status: "DRAFT", agreement_type: basicForm.agreement_type, version_number: 1 }}
-              updatingStatus={updatingStatus}
-              onSubmit={() => runStatusAction(agreementsAPI.submit, "Agreement submitted")}
-              onActivate={() => runStatusAction(agreementsAPI.activate, "Agreement activated")}
-              onTerminate={() => runStatusAction(agreementsAPI.terminate, "Agreement terminated")}
-              onRefresh={() => fetchAgreement(agreementId)}
-            />
+          {activeTab === 8 && (
+            <>
+              {/* Read-only Collections & Rules summary — shows final override values */}
+              {(() => {
+                // Build final values for each rule type using priority:
+                // 1. persisted attached rule  2. override form  3. raw template  4. null
+                const resolveBillingFinal = () => {
+                  if (attachedRules.billing) return attachedRules.billing;
+                  if (billingOverrideForm) return billingOverrideForm;
+                  if (selectedBillingId) return collectionsTemplates?.billing_templates?.find((t) => String(t.id) === selectedBillingId) || null;
+                  return null;
+                };
+                const resolveDisputeFinal = () => {
+                  if (attachedRules.dispute) return attachedRules.dispute;
+                  if (disputeOverrideForm) return disputeOverrideForm;
+                  if (selectedDisputeId) return collectionsTemplates?.dispute_templates?.find((t) => String(t.id) === selectedDisputeId) || null;
+                  return null;
+                };
+                const resolveCreditFinal = () => {
+                  if (attachedRules.credit) return attachedRules.credit;
+                  if (creditOverrideForm) return creditOverrideForm;
+                  if (selectedCreditId) return collectionsTemplates?.credit_templates?.find((t) => String(t.id) === selectedCreditId) || null;
+                  return null;
+                };
+                const billingFinal = resolveBillingFinal();
+                const disputeFinal = resolveDisputeFinal();
+                const creditFinal = resolveCreditFinal();
+
+                const CHARGE_TYPE_LABELS = { LATE_PAYMENT_FEE: "Late Fee", INTEREST: "Interest", PENALTY: "Penalty", ADMINISTRATIVE_FEE: "Admin Fee", OTHER: "Other" };
+                const CALC_LABELS = { FLAT: "Flat", PERCENTAGE_OF_OUTSTANDING: "% Outstanding", PERCENTAGE_OF_RENT: "% Rent", PER_DAY: "Per Day" };
+                const TMODE_LABELS = { MANUAL: "Manual", AUTO: "Auto" };
+                const COND_LABELS = { INVOICE_AMOUNT: "Invoice Amount", DISPUTE_COUNT: "Dispute Count", OVERDUE_DAYS: "Overdue Days", INVOICE_AGE: "Invoice Age" };
+                const OP_LABELS = { GT: ">", GTE: "≥", LT: "<", LTE: "≤", EQ: "=" };
+                const TT_LABELS = { PAYMENT_VARIANCE: "Payment Variance", DISCOUNT_REQUEST: "Discount Request", RETURN_REQUEST: "Return", BILLING_ERROR: "Billing Error", SERVICE_CREDIT: "Service Credit", GOODWILL: "Goodwill" };
+                const VB_LABELS = { PERCENTAGE: "%", FIXED_AMOUNT: "₹ Fixed" };
+
+                const Row = ({ label, val }) => val != null && val !== "" ? (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-gray-400">{label}</span>
+                    <span className="font-medium text-gray-700 text-right">{String(val)}</span>
+                  </div>
+                ) : null;
+
+                return (
+                  <div className="mb-4 p-4 border border-gray-200 rounded-xl bg-white space-y-3">
+                    <p className="text-sm font-semibold text-gray-800">Attached Collections &amp; Rules</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {/* Billing */}
+                      <div className="p-2.5 border border-orange-100 rounded-lg bg-orange-50/30 text-xs space-y-1">
+                        <p className="text-[10px] font-semibold text-orange-600 uppercase tracking-wide mb-1.5">Billing Rule</p>
+                        {billingFinal ? (
+                          <>
+                            <p className="font-semibold text-gray-800 truncate">{billingFinal.name}</p>
+                            <Row label="Type" val={CHARGE_TYPE_LABELS[billingFinal.charge_type] ?? billingFinal.charge_type} />
+                            <Row label="Method" val={CALC_LABELS[billingFinal.calculation_method] ?? billingFinal.calculation_method} />
+                            {(billingFinal.calculation_method || "").startsWith("PERCENTAGE")
+                              ? <Row label="Rate" val={billingFinal.rate != null ? `${billingFinal.rate}%` : null} />
+                              : <Row label="Amount" val={billingFinal.amount != null ? `₹${billingFinal.amount}` : null} />}
+                            <Row label="Grace" val={billingFinal.grace_period_days != null ? `${billingFinal.grace_period_days}d` : null} />
+                            <Row label="Max cap" val={billingFinal.max_cap_amount != null ? `₹${billingFinal.max_cap_amount}` : null} />
+                            <Row label="Trigger" val={TMODE_LABELS[billingFinal.trigger_mode] ?? billingFinal.trigger_mode} />
+                          </>
+                        ) : <p className="text-gray-400 italic">None selected</p>}
+                      </div>
+
+                      {/* Dispute */}
+                      <div className="p-2.5 border border-purple-100 rounded-lg bg-purple-50/30 text-xs space-y-1">
+                        <p className="text-[10px] font-semibold text-purple-600 uppercase tracking-wide mb-1.5">Dispute Rule</p>
+                        {disputeFinal ? (
+                          <>
+                            <p className="font-semibold text-gray-800 truncate">{disputeFinal.name}</p>
+                            <Row label="Condition" val={COND_LABELS[disputeFinal.condition_type] ?? disputeFinal.condition_type} />
+                            <Row label="Operator" val={OP_LABELS[disputeFinal.operator] ?? disputeFinal.operator} />
+                            <Row label="Threshold" val={disputeFinal.threshold_value} />
+                            <Row label="Route to" val={disputeFinal.route_to_role} />
+                            <Row label="Trigger" val={TMODE_LABELS[disputeFinal.trigger_mode] ?? disputeFinal.trigger_mode} />
+                            {disputeFinal.action_description && (
+                              <p className="text-gray-500 truncate text-[10px]">{disputeFinal.action_description}</p>
+                            )}
+                          </>
+                        ) : <p className="text-gray-400 italic">None selected</p>}
+                      </div>
+
+                      {/* Credit */}
+                      <div className="p-2.5 border border-teal-100 rounded-lg bg-teal-50/30 text-xs space-y-1">
+                        <p className="text-[10px] font-semibold text-teal-600 uppercase tracking-wide mb-1.5">Credit Rule</p>
+                        {creditFinal ? (
+                          <>
+                            <p className="font-semibold text-gray-800 truncate">{creditFinal.name}</p>
+                            <Row label="Trigger" val={TT_LABELS[creditFinal.trigger_type] ?? creditFinal.trigger_type} />
+                            <Row label="Basis" val={VB_LABELS[creditFinal.variance_basis] ?? creditFinal.variance_basis} />
+                            <Row label="Threshold" val={creditFinal.variance_threshold != null ? `${creditFinal.variance_threshold}` : null} />
+                            <Row label="Max amount" val={creditFinal.max_credit_amount != null ? `₹${creditFinal.max_credit_amount}` : null} />
+                            <Row label="Auto-approve" val={creditFinal.auto_approve ? "Yes" : "No"} />
+                            <Row label="Mode" val={TMODE_LABELS[creditFinal.trigger_mode] ?? creditFinal.trigger_mode} />
+                          </>
+                        ) : <p className="text-gray-400 italic">None selected</p>}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Read-only AR Policy summary */}
+              <div className="mb-6 p-4 border border-blue-200 rounded-xl bg-white space-y-2">
+                <p className="text-sm font-semibold text-gray-800">Agreement AR Policy</p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-1.5 text-xs">
+                  {[
+                    { label: "Hold on dispute",         val: createARRulesForm.dispute_hold },
+                    { label: "Stop interest on dispute", val: createARRulesForm.stop_interest_on_dispute },
+                    { label: "Stop reminders on dispute",val: createARRulesForm.stop_reminders_on_dispute },
+                    { label: "Credit notes allowed",     val: createARRulesForm.credit_note_allowed },
+                    { label: "Requires approval",        val: createARRulesForm.credit_note_requires_approval },
+                    { label: "Auto reminders",           val: createARRulesForm.auto_reminder_enabled },
+                  ].map(({ label, val }) => (
+                    <div key={label} className="flex items-center gap-1.5">
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${val ? "bg-emerald-400" : "bg-gray-300"}`} />
+                      <span className="text-gray-500">{label}:</span>
+                      <span className={`font-medium ${val ? "text-emerald-700" : "text-gray-400"}`}>{val ? "Yes" : "No"}</span>
+                    </div>
+                  ))}
+                  {[
+                    { label: "Max credit note %",    val: createARRulesForm.max_credit_note_percent || "—" },
+                    { label: "Remind before due",    val: `${createARRulesForm.reminder_days_before_due}d` },
+                    { label: "Remind after due",     val: `${createARRulesForm.reminder_days_after_due}d` },
+                    { label: "Escalation days",      val: `${createARRulesForm.escalation_days}d` },
+                  ].map(({ label, val }) => (
+                    <div key={label} className="flex items-center gap-1.5">
+                      <span className="text-gray-500">{label}:</span>
+                      <span className="font-medium text-gray-700">{val}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <ReviewActionsTab
+                data={data || { status: "DRAFT", agreement_type: basicForm.agreement_type, version_number: 1 }}
+                updatingStatus={updatingStatus}
+                onSubmit={() => runStatusAction(agreementsAPI.submit, "Agreement submitted")}
+                onActivate={() => runStatusAction(agreementsAPI.activate, "Agreement activated")}
+                onTerminate={() => runStatusAction(agreementsAPI.terminate, "Agreement terminated")}
+                onRefresh={() => fetchAgreement(agreementId)}
+              />
+            </>
           )}
         </>
       )}
@@ -795,7 +1165,7 @@ export default function AgreementCreatePage() {
         totalTabs={AGREEMENT_CREATE_TABS.length}
         onBack={goBack}
         onNext={goNext}
-        disableNext={activeTab > 0 && !agreementId}
+        disableNext={activeTab > PRECREATE_ACCESSIBLE_MAX_TAB && !agreementId}
       />
 
       {loadingAgreement && (

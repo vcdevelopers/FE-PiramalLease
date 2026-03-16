@@ -136,7 +136,7 @@ function Step2({ membership, setMembership, scopes }) {
 
   useEffect(() => {
     if (membership.scope_id) {
-      rolesAPI.list({ scope_id: membership.scope_id })
+      rolesAPI.list({ scope_id: membership.scope_id, status: "PUBLISHED" })
         .then((res) => setRoles(res?.results || res || []))
         .catch(() => setRoles([]));
     } else {

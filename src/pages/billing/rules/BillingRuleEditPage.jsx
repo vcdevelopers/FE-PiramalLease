@@ -8,16 +8,6 @@ import Input from "../../../components/ui/Input";
 import Select from "../../../components/ui/Select";
 import Card from "../../../components/ui/Card";
 
-const CATEGORY_OPTIONS = [
-  { value: "RENTAL", label: "Rental" },
-  { value: "CONTRACT", label: "Contract" },
-  { value: "SERVICE", label: "Service" },
-  { value: "UTILITY", label: "Utility" },
-];
-const APPLIES_OPTIONS = [
-  { value: "LEASE", label: "Lease" },
-  { value: "PROPERTY", label: "Property" },
-];
 const STATUS_OPTIONS = [
   { value: "DRAFT", label: "Draft" },
   { value: "ACTIVE", label: "Active" },
@@ -37,13 +27,6 @@ const CALCULATION_OPTIONS = [
   { value: "PERCENTAGE_OF_RENT", label: "% of Rent" },
   { value: "PER_DAY", label: "Per Day (flat × overdue days)" },
 ];
-const TRIGGER_EVENT_OPTIONS = [
-  { value: "OVERDUE", label: "When Invoice is Overdue" },
-  { value: "MONTHLY", label: "Monthly (recurring)" },
-  { value: "ON_INVOICE", label: "On Invoice Generation" },
-  { value: "MANUAL_ONLY", label: "Manual Trigger Only" },
-];
-
 const isPercentage = (m) => m === "PERCENTAGE_OF_OUTSTANDING" || m === "PERCENTAGE_OF_RENT";
 
 export default function BillingRuleEditPage() {
@@ -57,17 +40,13 @@ export default function BillingRuleEditPage() {
       setForm({
         name: data.name || "",
         description: data.description || "",
-        category: data.category || "RENTAL",
-        applies_to: data.applies_to || "LEASE",
         status: data.status || "DRAFT",
         charge_type: data.charge_type || "LATE_PAYMENT_FEE",
         calculation_method: data.calculation_method || "FLAT",
         amount: data.amount != null ? String(data.amount) : "",
         rate: data.rate != null ? String(data.rate) : "",
         max_cap_amount: data.max_cap_amount != null ? String(data.max_cap_amount) : "",
-        trigger_event: data.trigger_event || "OVERDUE",
         grace_period_days: data.grace_period_days != null ? String(data.grace_period_days) : "0",
-        gl_code: data.gl_code || "",
         trigger_mode: data.trigger_mode || "MANUAL",
       });
     }).catch(() => toast.error("Rule not found"));
@@ -83,14 +62,11 @@ export default function BillingRuleEditPage() {
       const payload = {
         name: form.name,
         description: form.description,
-        category: form.category,
-        applies_to: form.applies_to,
         status: form.status,
         charge_type: form.charge_type,
         calculation_method: form.calculation_method,
-        trigger_event: form.trigger_event,
+        trigger_event: "OVERDUE",
         grace_period_days: parseInt(form.grace_period_days, 10) || 0,
-        gl_code: form.gl_code || "",
         trigger_mode: form.trigger_mode,
         amount: isPercentage(form.calculation_method) ? null : (parseFloat(form.amount) || null),
         rate: isPercentage(form.calculation_method) ? (parseFloat(form.rate) || null) : null,
@@ -119,11 +95,6 @@ export default function BillingRuleEditPage() {
               <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
               <textarea value={form.description} onChange={set("description")} rows={2} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Select label="Category" value={form.category} onChange={set("category")} options={CATEGORY_OPTIONS} />
-              <Select label="Applies To" value={form.applies_to} onChange={set("applies_to")} options={APPLIES_OPTIONS} />
-            </div>
-
             <div className="border-t pt-4">
               <p className="text-xs font-medium text-gray-500 mb-3">Charge</p>
               <div className="space-y-3">
@@ -160,20 +131,13 @@ export default function BillingRuleEditPage() {
 
             <div className="border-t pt-4">
               <p className="text-xs font-medium text-gray-500 mb-3">Trigger</p>
-              <div className="space-y-3">
-                <Select label="Trigger Event" value={form.trigger_event} onChange={set("trigger_event")} options={TRIGGER_EVENT_OPTIONS} />
-                <Input
-                  label="Grace Period (days)"
-                  type="number" min="0"
-                  value={form.grace_period_days}
-                  onChange={set("grace_period_days")}
-                  placeholder="0 = fire immediately on trigger"
-                />
-              </div>
-            </div>
-
-            <div className="border-t pt-4">
-              <Input label="GL Code (optional)" value={form.gl_code} onChange={set("gl_code")} placeholder="e.g. 4100-LATE-FEE" />
+              <Input
+                label="Grace Period (days)"
+                type="number" min="0"
+                value={form.grace_period_days}
+                onChange={set("grace_period_days")}
+                placeholder="0 = fire immediately on overdue"
+              />
             </div>
 
             <div className="border-t pt-4">

@@ -47,8 +47,6 @@ export default function CreditRuleEditPage() {
     max_credit_amount: "",
     approval_role: "",
     auto_approve: false,
-    auto_post_to_gl: false,
-    requires_documentation: false,
     status: "ACTIVE",
     trigger_mode: "MANUAL",
   });
@@ -74,8 +72,6 @@ export default function CreditRuleEditPage() {
           max_credit_amount: data.max_credit_amount != null ? String(data.max_credit_amount) : "",
           approval_role: data.approval_role != null ? String(data.approval_role) : "",
           auto_approve: !!data.auto_approve,
-          auto_post_to_gl: !!data.auto_post_to_gl,
-          requires_documentation: !!data.requires_documentation,
           status: data.status || "ACTIVE",
           trigger_mode: data.trigger_mode || "MANUAL",
         });
@@ -95,8 +91,6 @@ export default function CreditRuleEditPage() {
         variance_basis: form.variance_basis,
         approval_role: form.approval_role || null,
         auto_approve: form.auto_approve,
-        auto_post_to_gl: form.auto_post_to_gl,
-        requires_documentation: form.requires_documentation,
         status: form.status,
         trigger_mode: form.trigger_mode,
       };
@@ -156,14 +150,6 @@ export default function CreditRuleEditPage() {
                   options={[{ value: "", label: "— None (auto-approve or no routing) —" }, ...roles]}
                 />
                 <Chk label="Auto-approve (no manual approval needed)" checked={form.auto_approve} onChange={set("auto_approve")} />
-              </div>
-            </div>
-
-            <div className="border-t pt-4">
-              <p className="text-xs font-medium text-gray-500 mb-3">Processing</p>
-              <div className="space-y-2">
-                <Chk label="Auto-post to GL on approval" checked={form.auto_post_to_gl} onChange={set("auto_post_to_gl")} />
-                <Chk label="Requires supporting documentation" checked={form.requires_documentation} onChange={set("requires_documentation")} />
               </div>
             </div>
 

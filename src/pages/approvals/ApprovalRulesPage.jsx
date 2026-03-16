@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import {
   Plus, Search, Activity, Clock, AlertTriangle, CheckCircle2,
-  ChevronDown, ChevronRight, Play, Zap, Copy, ToggleLeft,
+  ChevronDown, ChevronRight, Play, Copy, ToggleLeft,
   ToggleRight, Trash2, X, ArrowRight, ShieldCheck,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -228,22 +228,16 @@ function RuleRow({ rule, onActivate, onDeactivate, onDuplicate, onDelete, expand
             </div>
           )}
 
-          {/* Escalation */}
-          {rule.enable_escalations && (
-            <div className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
-              <Zap className="w-3.5 h-3.5" />
-              <span>Escalation after {rule.escalate_after_hours}h → {rule.escalate_to_role_name || "—"}</span>
-            </div>
-          )}
         </div>
       )}
     </div>
   );
 }
 
-// ── Simulator Panel ──────────────────────────────────────────────────────────
+// ── Simulator Panel (admin preview) ──────────────────────────────────────────
 
 function SimulatorPanel() {
+  const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ lease_value: "", tenant_type: "", lease_term_months: "" });
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -267,92 +261,105 @@ function SimulatorPanel() {
   };
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl p-5 space-y-4">
-      <div className="flex items-center gap-2">
-        <Play className="w-4 h-4 text-emerald-600" />
-        <h3 className="text-sm font-semibold text-gray-700">Rule Simulator</h3>
-      </div>
-      <p className="text-xs text-gray-500">Test which approval rule would apply to a given lease.</p>
+    <div className="bg-gray-50 border border-dashed border-gray-300 rounded-xl overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((p) => !p)}
+        className="w-full flex items-center gap-2 px-4 py-3 text-sm text-gray-500 hover:bg-gray-100 transition-colors"
+      >
+        <Play className="w-4 h-4" />
+        <span className="font-medium">Preview Rule Match</span>
+        <span className="ml-auto text-xs text-gray-400">Admin tool</span>
+        {open ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+      </button>
 
-      <div className="space-y-3">
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Lease Value (₹)</label>
-          <input
-            type="number"
-            placeholder="e.g. 7500000"
-            value={form.lease_value}
-            onChange={set("lease_value")}
-            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Tenant Type</label>
-          <select
-            value={form.tenant_type}
-            onChange={set("tenant_type")}
-            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 bg-white"
-          >
-            <option value="">Any</option>
-            <option value="CORPORATE">Corporate</option>
-            <option value="RETAIL">Retail</option>
-            <option value="INDUSTRIAL">Industrial</option>
-            <option value="RESIDENTIAL">Residential</option>
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Lease Term (months)</label>
-          <input
-            type="number"
-            placeholder="e.g. 36"
-            value={form.lease_term_months}
-            onChange={set("lease_term_months")}
-            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-          />
-        </div>
-        <Button className="w-full" onClick={handleSimulate} loading={loading} icon={Play}>
-          Simulate
-        </Button>
-      </div>
+      {open && (
+        <div className="px-4 pb-4 pt-1 space-y-4">
+          <p className="text-xs text-gray-400">
+            Preview which workflows would match these lease parameters. This is a read-only preview — workflows are assigned manually from submitted agreements.
+          </p>
 
-      {result && (
-        <div className="border-t border-gray-100 pt-4 space-y-3">
-          {!result.matched_rule ? (
-            <div className="text-center py-4">
-              <AlertTriangle className="w-8 h-8 text-amber-400 mx-auto mb-2" />
-              <p className="text-sm text-gray-600">{result.message || "No matching rule found."}</p>
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Lease Value (₹)</label>
+              <input
+                type="number"
+                placeholder="e.g. 7500000"
+                value={form.lease_value}
+                onChange={set("lease_value")}
+                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 bg-white"
+              />
             </div>
-          ) : (
-            <>
-              <div className="bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
-                <p className="text-xs font-semibold text-emerald-700">Matched Rule</p>
-                <p className="text-sm font-bold text-emerald-800">{result.matched_rule.name}</p>
-                <p className="text-xs text-emerald-600">{result.matched_rule.label}</p>
-              </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Tenant Type</label>
+              <select
+                value={form.tenant_type}
+                onChange={set("tenant_type")}
+                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 bg-white"
+              >
+                <option value="">Any</option>
+                <option value="CORPORATE">Corporate</option>
+                <option value="RETAIL">Retail</option>
+                <option value="INDUSTRIAL">Industrial</option>
+                <option value="RESIDENTIAL">Residential</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Lease Term (months)</label>
+              <input
+                type="number"
+                placeholder="e.g. 36"
+                value={form.lease_term_months}
+                onChange={set("lease_term_months")}
+                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 bg-white"
+              />
+            </div>
+            <Button className="w-full" variant="secondary" onClick={handleSimulate} loading={loading} icon={Play}>
+              Preview Match
+            </Button>
+          </div>
 
-              {result.approval_path?.length > 0 && (
-                <div>
-                  <p className="text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wider">Approval Path</p>
-                  <div className="space-y-2">
-                    {result.approval_path.map((step) => (
-                      <div key={step.level} className="flex items-center gap-3 bg-gray-50 border border-gray-100 rounded-lg px-3 py-2">
-                        <div className="w-7 h-7 rounded-full bg-blue-100 flex items-center justify-center text-xs font-bold text-blue-700 shrink-0">
-                          L{step.level}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs font-semibold text-gray-700">{step.role}</p>
-                          <p className="text-xs text-gray-500">{step.sla_hours}h SLA</p>
-                        </div>
-                        <span className="text-xs text-gray-400">{step.cumulative_sla_hours}h total</span>
-                      </div>
-                    ))}
-                  </div>
+          {result && (
+            <div className="border-t border-gray-200 pt-4 space-y-3">
+              {!result.matched_rule ? (
+                <div className="text-center py-4">
+                  <AlertTriangle className="w-8 h-8 text-amber-400 mx-auto mb-2" />
+                  <p className="text-sm text-gray-600">{result.message || "No matching rule found."}</p>
                 </div>
-              )}
+              ) : (
+                <>
+                  <div className="bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
+                    <p className="text-xs font-semibold text-emerald-700">Would Match</p>
+                    <p className="text-sm font-bold text-emerald-800">{result.matched_rule.name}</p>
+                    <p className="text-xs text-emerald-600">{result.matched_rule.label}</p>
+                  </div>
 
-              <div className="bg-blue-50 border border-blue-100 rounded-lg px-3 py-2">
-                <p className="text-xs text-blue-600">{result.path_summary}</p>
-              </div>
-            </>
+                  {result.approval_path?.length > 0 && (
+                    <div>
+                      <p className="text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wider">Approval Path</p>
+                      <div className="space-y-2">
+                        {result.approval_path.map((step) => (
+                          <div key={step.level} className="flex items-center gap-3 bg-white border border-gray-100 rounded-lg px-3 py-2">
+                            <div className="w-7 h-7 rounded-full bg-blue-100 flex items-center justify-center text-xs font-bold text-blue-700 shrink-0">
+                              L{step.level}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-xs font-semibold text-gray-700">{step.role}</p>
+                              <p className="text-xs text-gray-500">{step.sla_hours}h SLA</p>
+                            </div>
+                            <span className="text-xs text-gray-400">{step.cumulative_sla_hours}h total</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="bg-blue-50 border border-blue-100 rounded-lg px-3 py-2">
+                    <p className="text-xs text-blue-600">{result.path_summary}</p>
+                  </div>
+                </>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -415,16 +422,11 @@ function AddRuleWizard({ onClose, onSaved, roles }) {
   });
 
   const [levels, setLevels] = useState([
-    { level: 1, role: "", sla_hours: 24, approval_required: true, allow_auto_skip_if_vacant: false },
+    { level: 1, role: "", sla_hours: 24, approval_required: true },
   ]);
 
   const [sla, setSla] = useState({
     overall_sla_hours: 48,
-    enable_escalations: false,
-    escalate_after_hours: 24,
-    escalate_to_role: "",
-    send_escalation_notification: true,
-    parallel_approvals_same_level: false,
   });
 
   const toggleTenantType = (t) => {
@@ -440,7 +442,7 @@ function AddRuleWizard({ onClose, onSaved, roles }) {
 
   const addLevel = () => {
     if (levels.length >= 5) return;
-    setLevels((p) => [...p, { level: p.length + 1, role: "", sla_hours: 24, approval_required: true, allow_auto_skip_if_vacant: false }]);
+    setLevels((p) => [...p, { level: p.length + 1, role: "", sla_hours: 24, approval_required: true }]);
   };
 
   const removeLevel = (i) => {
@@ -459,17 +461,11 @@ function AddRuleWizard({ onClose, onSaved, roles }) {
         lease_term_max_months: conditions.lease_term_max_months || null,
         tenant_types: conditions.tenant_types,
         overall_sla_hours: sla.overall_sla_hours,
-        enable_escalations: sla.enable_escalations,
-        escalate_after_hours: sla.escalate_after_hours || null,
-        escalate_to_role: sla.escalate_to_role || null,
-        send_escalation_notification: sla.send_escalation_notification,
-        parallel_approvals_same_level: sla.parallel_approvals_same_level,
         levels: levels.filter((l) => l.role).map((l) => ({
           level: l.level,
           role: parseInt(l.role),
           sla_hours: parseInt(l.sla_hours),
           approval_required: l.approval_required,
-          allow_auto_skip_if_vacant: l.allow_auto_skip_if_vacant,
         })),
       };
       await approvalsAPI.create(payload);
@@ -493,7 +489,7 @@ function AddRuleWizard({ onClose, onSaved, roles }) {
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
           <div>
-            <h2 className="text-base font-semibold text-gray-800">Add Approval Rule</h2>
+            <h2 className="text-base font-semibold text-gray-800">New Approval Template</h2>
             <div className="flex items-center gap-2 mt-1">
               {[1, 2, 3].map((s) => (
                 <div key={s} className="flex items-center gap-1">
@@ -501,7 +497,7 @@ function AddRuleWizard({ onClose, onSaved, roles }) {
                     {s}
                   </div>
                   <span className={`text-xs ${s === step ? "text-emerald-700 font-medium" : "text-gray-400"}`}>
-                    {s === 1 ? "Conditions" : s === 2 ? "Approvers" : "Options"}
+                    {s === 1 ? "Conditions" : s === 2 ? "Approvers" : "SLA & Review"}
                   </span>
                   {s < 3 && <ChevronRight className="w-3 h-3 text-gray-300" />}
                 </div>
@@ -663,15 +659,6 @@ function AddRuleWizard({ onClose, onSaved, roles }) {
                         />
                         Approval required
                       </label>
-                      <label className="flex items-center gap-2 text-xs text-gray-600 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={lvl.allow_auto_skip_if_vacant}
-                          onChange={(e) => setLevel(i, "allow_auto_skip_if_vacant", e.target.checked)}
-                          className="rounded text-emerald-600 focus:ring-emerald-500"
-                        />
-                        Auto-skip if vacant
-                      </label>
                     </div>
                   </div>
                 ))}
@@ -688,7 +675,7 @@ function AddRuleWizard({ onClose, onSaved, roles }) {
             </div>
           )}
 
-          {/* Step 3 — Options */}
+          {/* Step 3 — SLA & Review */}
           {step === 3 && (
             <div className="space-y-4">
               <div>
@@ -700,76 +687,7 @@ function AddRuleWizard({ onClose, onSaved, roles }) {
                   onChange={(e) => setSla((p) => ({ ...p, overall_sla_hours: e.target.value }))}
                   className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500"
                 />
-              </div>
-
-              <label className="flex items-center gap-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={sla.parallel_approvals_same_level}
-                  onChange={(e) => setSla((p) => ({ ...p, parallel_approvals_same_level: e.target.checked }))}
-                  className="rounded text-emerald-600 focus:ring-emerald-500"
-                />
-                <div>
-                  <p className="text-sm text-gray-700 font-medium">Parallel approvals at same level</p>
-                  <p className="text-xs text-gray-500">All approvers at same level can approve simultaneously</p>
-                </div>
-              </label>
-
-              <div className="border-l-2 border-amber-400 pl-4 space-y-3">
-                <label className="flex items-center gap-3 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={sla.enable_escalations}
-                    onChange={(e) => setSla((p) => ({ ...p, enable_escalations: e.target.checked }))}
-                    className="rounded text-amber-600 focus:ring-amber-500"
-                  />
-                  <div>
-                    <p className="text-sm text-gray-700 font-medium">Enable escalations</p>
-                    <p className="text-xs text-gray-500">Auto-escalate if approver doesn't respond in time</p>
-                  </div>
-                </label>
-
-                {sla.enable_escalations && (
-                  <>
-                    <div>
-                      <label className="text-xs text-gray-500 mb-1 block">Escalate after (hours)</label>
-                      <input
-                        type="number"
-                        min={1}
-                        value={sla.escalate_after_hours}
-                        onChange={(e) => setSla((p) => ({ ...p, escalate_after_hours: e.target.value }))}
-                        className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs text-gray-500 mb-1 block">Escalate to role</label>
-                      <select
-                        value={sla.escalate_to_role}
-                        onChange={(e) => setSla((p) => ({ ...p, escalate_to_role: e.target.value }))}
-                        className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
-                      >
-                        <option value="">Select role</option>
-                        {groupRoles(roles).map(({ key, label, roles: grp }) => (
-                          <optgroup key={key} label={`── ${label} ──`}>
-                            {grp.map((r) => (
-                              <option key={r.id} value={r.id}>{roleLabel(r)}</option>
-                            ))}
-                          </optgroup>
-                        ))}
-                      </select>
-                      <RoleHint roleId={sla.escalate_to_role} roles={roles} />
-                    </div>
-                    <label className="flex items-center gap-2 text-xs text-gray-600 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={sla.send_escalation_notification}
-                        onChange={(e) => setSla((p) => ({ ...p, send_escalation_notification: e.target.checked }))}
-                        className="rounded text-emerald-600"
-                      />
-                      Send notification on escalation
-                    </label>
-                  </>
-                )}
+                <p className="text-xs text-gray-400 mt-1">Maximum total hours for all approval levels combined.</p>
               </div>
 
               {/* Review summary */}
@@ -780,6 +698,12 @@ function AddRuleWizard({ onClose, onSaved, roles }) {
                   {fmt(conditions.lease_value_min)} – {fmt(conditions.lease_value_max)} ·{" "}
                   {conditions.tenant_types.length > 0 ? conditions.tenant_types.join(", ") : "All tenant types"} ·{" "}
                   {levels.filter((l) => l.role).length} approver level{levels.filter((l) => l.role).length !== 1 ? "s" : ""}
+                </p>
+              </div>
+
+              <div className="bg-blue-50 border border-blue-100 rounded-lg px-3 py-2">
+                <p className="text-xs text-blue-600">
+                  After creating this rule, you can assign it to submitted agreements from the agreement review page.
                 </p>
               </div>
             </div>
@@ -900,78 +824,77 @@ export default function ApprovalRulesPage() {
       {/* Stats */}
       <StatsRow stats={stats} />
 
-      <div className="flex gap-6">
-        {/* Left — Rule list */}
-        <div className="flex-1 min-w-0 space-y-4">
-          {/* Filter bar */}
-          <div className="border-l-2 border-emerald-500 pl-5 py-3 pr-5 rounded-r-lg">
-            <div className="flex items-center gap-3">
-              <div className="relative flex-1 max-w-sm">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                <input
-                  type="text"
-                  placeholder="Search rules..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-                />
-              </div>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
-              >
-                <option value="">All Status</option>
-                <option value="ACTIVE">Active</option>
-                <option value="DRAFT">Draft</option>
-                <option value="INACTIVE">Inactive</option>
-              </select>
-              <Button icon={Plus} onClick={() => setShowWizard(true)}>Add Rule</Button>
+      {/* Rule list */}
+      <div className="space-y-4">
+        {/* Filter bar */}
+        <div className="border-l-2 border-emerald-500 pl-5 py-3 pr-5 rounded-r-lg">
+          <div className="flex items-center gap-3">
+            <div className="relative flex-1 max-w-sm">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <input
+                type="text"
+                placeholder="Search rules..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+              />
             </div>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
+            >
+              <option value="">All Status</option>
+              <option value="ACTIVE">Active</option>
+              <option value="DRAFT">Draft</option>
+              <option value="INACTIVE">Inactive</option>
+            </select>
+            <Button icon={Plus} onClick={() => setShowWizard(true)}>Add Rule</Button>
           </div>
-
-          {loading ? (
-            <div className="flex justify-center py-12">
-              <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-            </div>
-          ) : filtered.length === 0 ? (
-            <div className="text-center py-16 text-gray-500">
-              <ShieldCheck className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-              <p className="text-sm font-medium text-gray-600">No approval rules yet</p>
-              <p className="text-xs text-gray-400 mt-1">Create your first rule to start managing approvals</p>
-              <button
-                type="button"
-                onClick={() => setShowWizard(true)}
-                className="mt-4 text-sm text-emerald-600 hover:text-emerald-700 font-medium"
-              >
-                + Create Rule
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {filtered.map((rule) => (
-                <RuleRow
-                  key={rule.id}
-                  rule={rule}
-                  expanded={expandedId === rule.id}
-                  onToggle={() => setExpandedId((p) => (p === rule.id ? null : rule.id))}
-                  onActivate={handleActivate}
-                  onDeactivate={handleDeactivate}
-                  onDuplicate={handleDuplicate}
-                  onDelete={handleDelete}
-                />
-              ))}
-            </div>
-          )}
-
-          {/* Activity log */}
-          {stats?.recent_activity && <ActivityLog activity={stats.recent_activity} />}
+          <p className="text-xs text-gray-400 mt-2">
+            Define approval rules here. Workflows are assigned manually from submitted agreements.
+          </p>
         </div>
 
-        {/* Right — Simulator */}
-        <div className="w-72 shrink-0 hidden lg:block">
-          <SimulatorPanel />
-        </div>
+        {loading ? (
+          <div className="flex justify-center py-12">
+            <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="text-center py-16 text-gray-500">
+            <ShieldCheck className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+            <p className="text-sm font-medium text-gray-600">No approval rules yet</p>
+            <p className="text-xs text-gray-400 mt-1">Create your first rule to define approval workflows</p>
+            <button
+              type="button"
+              onClick={() => setShowWizard(true)}
+              className="mt-4 text-sm text-emerald-600 hover:text-emerald-700 font-medium"
+            >
+              + Create Rule
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {filtered.map((rule) => (
+              <RuleRow
+                key={rule.id}
+                rule={rule}
+                expanded={expandedId === rule.id}
+                onToggle={() => setExpandedId((p) => (p === rule.id ? null : rule.id))}
+                onActivate={handleActivate}
+                onDeactivate={handleDeactivate}
+                onDuplicate={handleDuplicate}
+                onDelete={handleDelete}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* Simulator — admin preview only */}
+        <SimulatorPanel />
+
+        {/* Activity log */}
+        {stats?.recent_activity && <ActivityLog activity={stats.recent_activity} />}
       </div>
 
       {showWizard && (
