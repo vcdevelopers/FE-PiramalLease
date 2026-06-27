@@ -12,6 +12,8 @@ import GenerationSection from "./sections/GenerationSection";
 import PaymentTermsSection from "./sections/PaymentTermsSection";
 import TaxSection from "./sections/TaxSection";
 import LedgerSection from "./sections/LedgerSection";
+import HeaderFieldsSection, { serializeHeaderFields, deserializeHeaderFields } from "./sections/HeaderFieldsSection";
+import StateTaxRulesSection, { serializeStateTaxRules, deserializeStateTaxRules } from "./sections/StateTaxRulesSection";
 
 export default function SiteConfigEditPage() {
   const { siteId } = useParams();
@@ -57,6 +59,8 @@ export default function SiteConfigEditPage() {
             receivables_gl: c.receivables_gl ?? "",
             late_fee_gl: c.late_fee_gl ?? "",
             interest_gl: c.interest_gl ?? "",
+            header_fields_rows: deserializeHeaderFields(c.header_fields ?? {}),
+            state_tax_rules: deserializeStateTaxRules(c.state_tax_rules ?? []),
           });
         }
       })
@@ -68,11 +72,14 @@ export default function SiteConfigEditPage() {
     if (!config?.id || !form) return;
     setSaving(true);
     try {
+      const { header_fields_rows, state_tax_rules, ...rest } = form;
       const payload = {
-        ...form,
+        ...rest,
         default_gst_rate: parseFloat(form.default_gst_rate) || 0,
         counter_padding: parseInt(form.counter_padding, 10) || 4,
         generation_day_of_month: parseInt(form.generation_day_of_month, 10) || 1,
+        header_fields: serializeHeaderFields(header_fields_rows),
+        state_tax_rules: serializeStateTaxRules(state_tax_rules),
       };
       await siteBillingConfigAPI.update(config.id, payload);
       toast.success("Site billing config updated");
@@ -174,6 +181,14 @@ export default function SiteConfigEditPage() {
 
         <Card className="p-6">
           <LedgerSection form={form} setForm={setForm} readOnly={false} />
+        </Card>
+
+        <Card className="p-6">
+          <HeaderFieldsSection form={form} setForm={setForm} readOnly={false} />
+        </Card>
+
+        <Card className="p-6">
+          <StateTaxRulesSection form={form} setForm={setForm} readOnly={false} />
         </Card>
 
         <div className="flex justify-end gap-2">

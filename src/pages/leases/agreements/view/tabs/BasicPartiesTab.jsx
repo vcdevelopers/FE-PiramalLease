@@ -1,4 +1,4 @@
-import { FileText, Users, Building2, StickyNote, Hash, Briefcase, AlertCircle } from "lucide-react";
+import { FileText, Users, Building2, StickyNote, Hash, Briefcase, AlertCircle, UserCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import Button from "../../../../../components/ui/Button";
 import Input from "../../../../../components/ui/Input";
@@ -11,16 +11,18 @@ export default function BasicPartiesTab({
   tenantOptions,
   siteOptions,
   structureOptions,
+  contactOptions = [],
+  contactsLoading = false,
   onSubmit,
   saving,
 }) {
   return (
     <form onSubmit={onSubmit} className="space-y-6">
-      {/* Agreement Details */}
+      {/* Agreement */}
       <div className="border-l-2 border-emerald-500 pl-5 py-5 pr-5 rounded-r-lg">
         <div className="flex items-center gap-2 mb-4">
           <FileText className="w-4 h-4 text-emerald-600" />
-          <h4 className="text-sm font-semibold text-gray-700">Agreement Details</h4>
+          <h4 className="text-sm font-semibold text-gray-700">Agreement</h4>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
           <Input
@@ -78,7 +80,7 @@ export default function BasicPartiesTab({
           <Select
             label="Tenant"
             value={form.tenant}
-            onChange={(e) => setForm((p) => ({ ...p, tenant: e.target.value }))}
+            onChange={(e) => setForm((p) => ({ ...p, tenant: e.target.value, primary_contact: "" }))}
             options={tenantOptions}
           />
           <Select
@@ -90,8 +92,41 @@ export default function BasicPartiesTab({
         </div>
       </div>
 
-      {/* Notes */}
+      {/* Primary Contact */}
       <div className="border-l-2 border-emerald-500 pl-5 py-5 pr-5 rounded-r-lg">
+        <div className="flex items-center gap-2 mb-4">
+          <UserCircle className="w-4 h-4 text-emerald-600" />
+          <h4 className="text-sm font-semibold text-gray-700">Primary Contact</h4>
+        </div>
+        {!form.tenant ? (
+          <p className="text-xs text-gray-400">Select a tenant above to load contacts.</p>
+        ) : contactsLoading ? (
+          <p className="text-xs text-gray-400">Loading contacts…</p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+            <Select
+              label="Primary Contact"
+              value={form.primary_contact}
+              onChange={(e) => setForm((p) => ({ ...p, primary_contact: e.target.value }))}
+              options={[
+                { value: "", label: contactOptions.length === 0 ? "— No contacts found —" : "— None —" },
+                ...contactOptions,
+              ]}
+            />
+            {contactOptions.length === 0 && (
+              <div className="flex items-end pb-1">
+                <p className="text-xs text-amber-600 flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3 shrink-0" />
+                  No contacts for this tenant yet.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Notes */}
+      <div className="border-l-2 border-emerald-500 pl-5 py-5 pr-5 bg-gray-50 rounded-r-lg">
         <div className="flex items-center gap-2 mb-4">
           <StickyNote className="w-4 h-4 text-emerald-600" />
           <h4 className="text-sm font-semibold text-gray-700">Notes</h4>

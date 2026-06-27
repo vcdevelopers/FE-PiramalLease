@@ -44,6 +44,8 @@ export default function CreditRuleCreatePage({ inModal = false }) {
     max_credit_amount: "",
     approval_role: "",
     auto_approve: false,
+    auto_post_to_gl: false,
+    requires_documentation: false,
     status: "ACTIVE",
     trigger_mode: "MANUAL",
   });
@@ -66,6 +68,8 @@ export default function CreditRuleCreatePage({ inModal = false }) {
         variance_basis: form.variance_basis,
         approval_role: form.approval_role || null,
         auto_approve: form.auto_approve,
+        auto_post_to_gl: form.auto_post_to_gl,
+        requires_documentation: form.requires_documentation,
         status: form.status,
         trigger_mode: form.trigger_mode,
       };
@@ -118,6 +122,8 @@ export default function CreditRuleCreatePage({ inModal = false }) {
                 options={[{ value: "", label: "— None (auto-approve or no routing) —" }, ...roles]}
               />
               <Chk label="Auto-approve (no manual approval needed)" checked={form.auto_approve} onChange={set("auto_approve")} />
+              <Chk label="Auto-post to GL when approved" checked={form.auto_post_to_gl} onChange={set("auto_post_to_gl")} />
+              <Chk label="Require supporting documentation" checked={form.requires_documentation} onChange={set("requires_documentation")} />
             </div>
           </div>
 

@@ -15,6 +15,7 @@ import {
   leaseRulesAPI,
   sitesAPI,
   tenantCompaniesAPI,
+  tenantContactsAPI,
   agreementStructuresAPI,
 } from "../../../../services/api";
 import PageHeader from "../../../../components/ui/PageHeader";
@@ -50,25 +51,40 @@ const initialBasicForm = {
   structure: "",
   tenant: "",
   site: "",
+  primary_contact: "",
   landlord_entity: "",
   ref_code: "",
   notes: "",
 };
 
 const initialFinancialForm = {
+  // LeaseTermDates
   commencement_date: "",
   expiry_date: "",
   initial_term_months: "",
+  lock_in_start_date: "",
+  lock_in_end_date: "",
+  lock_in_months: "",
+  notice_renewal_days: "90",
+  notice_landlord_days: "90",
+  notice_tenant_days: "90",
+  // LeaseRentFree
+  rent_free_days: "",
+  extended_buffer_days: "",
+  extended_buffer_charge_percent: "50",
+  fitout_start_date: "",
+  fitout_end_date: "",
+  cam_during_fitout: false,
+  fitout_completion_cert_required: false,
+  // LeaseFinancials — rent entry
+  rent_entry_mode: "RATE",
   base_rent_monthly: "",
   rate_per_sqft_monthly: "",
-  annual_rent: "",
   billing_frequency: "MONTHLY",
   payment_due_date: "1ST_DAY_OF_MONTH",
   first_rent_due_date: "",
   currency: "INR",
-  rent_free_days: "",
-  extended_buffer_days: "",
-  extended_buffer_charge_percent: "50",
+  // LeaseEscalation
   escalation_template: "",
   escalation_type: "FIXED_PERCENT",
   escalation_value: "",
@@ -76,14 +92,21 @@ const initialFinancialForm = {
   first_escalation_months: "12",
   apply_to_cam: false,
   apply_to_parking: false,
+  // LeaseCAM
   cam_policy_source: "INHERIT_SITE",
   cam_allocation_basis: "PRO_RATA",
   cam_per_sqft_monthly: "",
   cam_fixed_amount_monthly: "",
   cam_percentage_value: "",
   cam_monthly_total: "",
+  // LeaseDeposit
   deposit_amount: "",
   deposit_months_equivalent: "",
+  held_by: "",
+  refund_conditions: "",
+  interest_bearing: false,
+  interest_rate: "",
+  // LeaseBilling
   invoice_generate_rule: "1ST_DAY_OF_MONTH",
   gst_applicable: true,
   gst_rate: "18",
@@ -148,6 +171,9 @@ export default function AgreementCreatePage() {
   const [documentsLoading, setDocumentsLoading] = useState(false);
   const [docForm, setDocForm] = useState(initialDocForm);
 
+  const [tenantContacts, setTenantContacts] = useState([]);
+  const [contactsLoading, setContactsLoading] = useState(false);
+
   const [savingBasic, setSavingBasic] = useState(false);
   const [savingFinancials, setSavingFinancials] = useState(false);
   const [savingAllocation, setSavingAllocation] = useState(false);
@@ -183,6 +209,34 @@ export default function AgreementCreatePage() {
     escalation_days: 30,
   };
   const [createARRulesForm, setCreateARRulesForm] = useState(AR_RULES_DEFAULTS);
+
+  // Fetch tenant contacts whenever the selected tenant changes
+  useEffect(() => {
+    const tenantId = basicForm.tenant;
+    if (!tenantId) {
+      setTenantContacts([]);
+      return;
+    }
+    setContactsLoading(true);
+    tenantContactsAPI
+      .list({ tenant_company: tenantId })
+      .then((r) => setTenantContacts(r?.results || r || []))
+      .catch(() => setTenantContacts([]))
+      .finally(() => setContactsLoading(false));
+  }, [basicForm.tenant]);
+
+  // Re-seed escalation form from template (handles both new selection and reset)
+  const handleTemplateChange = (templateId) => {
+    setFinancialForm((prev) => {
+      const next = { ...prev, escalation_template: templateId };
+      if (templateId) {
+        const tmpl = templates.find((t) => String(t.id) === String(templateId));
+        const derived = deriveEscalationFormFromTemplate(tmpl);
+        if (derived) return { ...next, ...derived };
+      }
+      return next;
+    });
+  };
 
   const fetchCollectionsTemplates = async () => {
     setCollectionsLoading(true);
@@ -322,15 +376,8 @@ export default function AgreementCreatePage() {
     setServerBufferSummary(null);
   }, [agreementId]);
 
-  useEffect(() => {
-    if (!financialForm.escalation_template) return;
-    const selectedTemplate = templates.find(
-      (t) => String(t.id) === String(financialForm.escalation_template)
-    );
-    const derived = deriveEscalationFormFromTemplate(selectedTemplate);
-    if (!derived) return;
-    setFinancialForm((prev) => ({ ...prev, ...derived }));
-  }, [financialForm.escalation_template, templates]);
+  // Template seeding is now handled directly in handleTemplateChange —
+  // no separate useEffect needed.
 
   // Seed override forms from the selected template whenever the selection or template list changes
   useEffect(() => {
@@ -392,8 +439,14 @@ export default function AgreementCreatePage() {
         expiry_date: financialForm.expiry_date || null,
       }),
       financials: cleanObject({
-        base_rent_monthly: null,
-        rate_per_sqft_monthly: toNumberOrNull(financialForm.rate_per_sqft_monthly),
+        base_rent_monthly:
+          financialForm.rent_entry_mode === "MANUAL"
+            ? toNumberOrNull(financialForm.base_rent_monthly)
+            : null,
+        rate_per_sqft_monthly:
+          financialForm.rent_entry_mode !== "MANUAL"
+            ? toNumberOrNull(financialForm.rate_per_sqft_monthly)
+            : null,
       }),
       rent_free: cleanObject({
         rent_free_days: toNumberOrNull(financialForm.rent_free_days),
@@ -417,6 +470,7 @@ export default function AgreementCreatePage() {
     agreementId,
     financialForm.commencement_date,
     financialForm.expiry_date,
+    financialForm.rent_entry_mode,
     financialForm.rate_per_sqft_monthly,
     financialForm.base_rent_monthly,
     financialForm.rent_free_days,
@@ -431,25 +485,41 @@ export default function AgreementCreatePage() {
       structure: agreement.structure ? String(agreement.structure) : "",
       tenant: agreement.tenant ? String(agreement.tenant) : "",
       site: agreement.site ? String(agreement.site) : "",
+      primary_contact: agreement.primary_contact ? String(agreement.primary_contact) : "",
       landlord_entity: agreement.landlord_entity || "",
       ref_code: agreement.ref_code || "",
       notes: agreement.notes || "",
     });
 
+    const hasManualRent = !!(agreement.financials?.base_rent_monthly) && !agreement.financials?.rate_per_sqft_monthly;
     setFinancialForm({
+      // LeaseTermDates
       commencement_date: agreement.term_dates?.commencement_date || "",
       expiry_date: agreement.term_dates?.expiry_date || "",
       initial_term_months: agreement.term_dates?.initial_term_months ?? "",
+      lock_in_start_date: agreement.term_dates?.lock_in_start_date || "",
+      lock_in_end_date: agreement.term_dates?.lock_in_end_date || "",
+      lock_in_months: agreement.term_dates?.lock_in_months ?? "",
+      notice_renewal_days: agreement.term_dates?.notice_renewal_days ?? "90",
+      notice_landlord_days: agreement.term_dates?.notice_landlord_days ?? "90",
+      notice_tenant_days: agreement.term_dates?.notice_tenant_days ?? "90",
+      // LeaseRentFree
+      rent_free_days: agreement.rent_free?.rent_free_days ?? "",
+      extended_buffer_days: agreement.rent_free?.extended_buffer_days ?? "",
+      extended_buffer_charge_percent: agreement.rent_free?.extended_buffer_charge_percent ?? 50,
+      fitout_start_date: agreement.rent_free?.fitout_start_date || "",
+      fitout_end_date: agreement.rent_free?.fitout_end_date || "",
+      cam_during_fitout: !!agreement.rent_free?.cam_during_fitout,
+      fitout_completion_cert_required: !!agreement.rent_free?.fitout_completion_cert_required,
+      // LeaseFinancials
+      rent_entry_mode: hasManualRent ? "MANUAL" : "RATE",
       base_rent_monthly: agreement.financials?.base_rent_monthly ?? "",
       rate_per_sqft_monthly: agreement.financials?.rate_per_sqft_monthly ?? "",
-      annual_rent: agreement.financials?.annual_rent ?? "",
       billing_frequency: agreement.financials?.billing_frequency || "MONTHLY",
       payment_due_date: agreement.financials?.payment_due_date || "1ST_DAY_OF_MONTH",
       first_rent_due_date: agreement.financials?.first_rent_due_date || "",
       currency: agreement.financials?.currency || "INR",
-      rent_free_days: agreement.rent_free?.rent_free_days ?? "",
-      extended_buffer_days: agreement.rent_free?.extended_buffer_days ?? "",
-      extended_buffer_charge_percent: agreement.rent_free?.extended_buffer_charge_percent ?? 50,
+      // LeaseEscalation
       escalation_template: agreement.escalation?.template ? String(agreement.escalation.template) : "",
       escalation_type: agreement.escalation?.escalation_type || "FIXED_PERCENT",
       escalation_value: agreement.escalation?.escalation_value ?? "",
@@ -457,14 +527,21 @@ export default function AgreementCreatePage() {
       first_escalation_months: agreement.escalation?.first_escalation_months ?? 12,
       apply_to_cam: !!agreement.escalation?.apply_to_cam,
       apply_to_parking: !!agreement.escalation?.apply_to_parking,
+      // LeaseCAM
       cam_policy_source: hasLeaseCamOverride(agreement.cam) ? "OVERRIDE" : "INHERIT_SITE",
       cam_allocation_basis: agreement.cam?.allocation_basis || "PRO_RATA",
       cam_per_sqft_monthly: agreement.cam?.per_sqft_monthly ?? "",
       cam_fixed_amount_monthly: agreement.cam?.fixed_amount_monthly ?? "",
       cam_percentage_value: agreement.cam?.percentage_value ?? "",
       cam_monthly_total: agreement.cam?.monthly_total ?? "",
+      // LeaseDeposit
       deposit_amount: agreement.deposit?.amount ?? "",
       deposit_months_equivalent: agreement.deposit?.months_equivalent ?? "",
+      held_by: agreement.deposit?.held_by || "",
+      refund_conditions: agreement.deposit?.refund_conditions || "",
+      interest_bearing: !!agreement.deposit?.interest_bearing,
+      interest_rate: agreement.deposit?.interest_rate ?? "",
+      // LeaseBilling
       invoice_generate_rule: agreement.billing?.invoice_generate_rule || "1ST_DAY_OF_MONTH",
       gst_applicable: agreement.billing?.gst_applicable ?? true,
       gst_rate: agreement.billing?.gst_rate ?? 18,
@@ -592,7 +669,7 @@ export default function AgreementCreatePage() {
         agreement_type: basicForm.agreement_type,
         structure: basicForm.structure ? parseInt(basicForm.structure, 10) : null,
         tenant: basicForm.tenant ? parseInt(basicForm.tenant, 10) : null,
-        primary_contact: null,
+        primary_contact: basicForm.primary_contact ? parseInt(basicForm.primary_contact, 10) : null,
         site: basicForm.site ? parseInt(basicForm.site, 10) : null,
         landlord_entity: basicForm.landlord_entity || "",
         ref_code: basicForm.ref_code || "",
@@ -648,6 +725,12 @@ export default function AgreementCreatePage() {
           commencement_date: financialForm.commencement_date || null,
           expiry_date: financialForm.expiry_date || null,
           initial_term_months: toNumberOrNull(financialForm.initial_term_months),
+          lock_in_start_date: financialForm.lock_in_start_date || null,
+          lock_in_end_date: financialForm.lock_in_end_date || null,
+          lock_in_months: toNumberOrNull(financialForm.lock_in_months),
+          notice_renewal_days: toNumberOrNull(financialForm.notice_renewal_days) ?? 90,
+          notice_landlord_days: toNumberOrNull(financialForm.notice_landlord_days) ?? 90,
+          notice_tenant_days: toNumberOrNull(financialForm.notice_tenant_days) ?? 90,
         }),
         financials: cleanObject({
           base_rent_monthly: effectiveBaseRentMonthly,
@@ -663,6 +746,10 @@ export default function AgreementCreatePage() {
           rent_free_days: toNumberOrNull(financialForm.rent_free_days),
           extended_buffer_days: toNumberOrNull(financialForm.extended_buffer_days),
           extended_buffer_charge_percent: toNumberOrNull(financialForm.extended_buffer_charge_percent),
+          fitout_start_date: financialForm.fitout_start_date || null,
+          fitout_end_date: financialForm.fitout_end_date || null,
+          cam_during_fitout: !!financialForm.cam_during_fitout,
+          fitout_completion_cert_required: !!financialForm.fitout_completion_cert_required,
         }),
         escalation: cleanObject({
           template: financialForm.escalation_template ? parseInt(financialForm.escalation_template, 10) : null,
@@ -677,6 +764,10 @@ export default function AgreementCreatePage() {
         deposit: cleanObject({
           amount: toNumberOrNull(financialForm.deposit_amount),
           months_equivalent: toNumberOrNull(financialForm.deposit_months_equivalent),
+          held_by: financialForm.held_by || "",
+          refund_conditions: financialForm.refund_conditions || "",
+          interest_bearing: !!financialForm.interest_bearing,
+          interest_rate: financialForm.interest_bearing ? toNumberOrNull(financialForm.interest_rate) : null,
         }),
         billing: cleanObject({
           invoice_generate_rule: financialForm.invoice_generate_rule,
@@ -833,8 +924,12 @@ export default function AgreementCreatePage() {
 
   const tenantOptions = tenants.map((t) => ({ value: String(t.id), label: t.legal_name || `Tenant ${t.id}` }));
   const siteOptions = sites.map((s) => ({ value: String(s.id), label: s.name || s.code || `Site ${s.id}` }));
-  const templateOptions = templates.map((t) => ({ value: String(t.id), label: t.name }));
+  const templateOptions = [{ value: "", label: "— No Template —" }, ...templates.map((t) => ({ value: String(t.id), label: t.name }))];
   const structureOptions = structures.map((s) => ({ value: String(s.id), label: s.name }));
+  const contactOptions = tenantContacts.map((c) => ({
+    value: String(c.id),
+    label: [c.first_name, c.last_name].filter(Boolean).join(" ") || c.email || `Contact ${c.id}`,
+  }));
   const structureSections = Array.isArray(data?.structure?.sections) ? data.structure.sections : [];
   const sectionOptions = flattenSections(structureSections);
   const hasStructure = !!(data?.structure && (data.structure.id || data.structure));
@@ -845,11 +940,16 @@ export default function AgreementCreatePage() {
   );
   const totalAllocatedAreaSqft =
     totalAllocatedAreaFromData !== null ? totalAllocatedAreaFromData : totalAllocatedAreaFromAllocations;
-  const effectiveBaseRentMonthly = resolveBaseRentMonthly(
-    financialForm.base_rent_monthly,
-    financialForm.rate_per_sqft_monthly,
-    totalAllocatedAreaSqft
-  );
+  // In MANUAL mode: use the directly entered monthly rent, ignoring rate×area.
+  // In RATE mode (default): derive from rate × allocated area, falling back to base_rent_monthly.
+  const effectiveBaseRentMonthly =
+    financialForm.rent_entry_mode === "MANUAL"
+      ? toNumberOrNull(financialForm.base_rent_monthly)
+      : resolveBaseRentMonthly(
+          financialForm.base_rent_monthly,
+          financialForm.rate_per_sqft_monthly,
+          totalAllocatedAreaSqft
+        );
   const localBufferSummary = calculateBufferSummary({
     commencementDate: financialForm.commencement_date,
     expiryDate: financialForm.expiry_date,
@@ -906,10 +1006,10 @@ export default function AgreementCreatePage() {
             <TenantSetupTab
               tenantOptions={tenantOptions}
               selectedTenant={basicForm.tenant}
-              onTenantSelect={(val) => setBasicForm((p) => ({ ...p, tenant: val }))}
+              onTenantSelect={(val) => setBasicForm((p) => ({ ...p, tenant: val, primary_contact: "" }))}
               onTenantCreated={(newTenant) => {
                 setTenants((prev) => [...prev, newTenant]);
-                setBasicForm((p) => ({ ...p, tenant: String(newTenant.id) }));
+                setBasicForm((p) => ({ ...p, tenant: String(newTenant.id), primary_contact: "" }));
               }}
             />
           )}
@@ -921,6 +1021,8 @@ export default function AgreementCreatePage() {
               tenantOptions={tenantOptions}
               siteOptions={siteOptions}
               structureOptions={structureOptions}
+              contactOptions={contactOptions}
+              contactsLoading={contactsLoading}
               onSubmit={handleSubmit}
               saving={savingBasic}
             />
@@ -947,6 +1049,7 @@ export default function AgreementCreatePage() {
               form={financialForm}
               setForm={setFinancialForm}
               templateOptions={templateOptions}
+              onTemplateChange={handleTemplateChange}
               effectiveBaseRentMonthly={effectiveBaseRentMonthly}
               totalAllocatedAreaSqft={totalAllocatedAreaSqft}
               bufferSummary={bufferSummary}
